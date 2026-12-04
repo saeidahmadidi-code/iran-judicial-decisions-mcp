@@ -1,0 +1,60 @@
+import hashlib,re
+from datetime import datetime,timezone
+from urllib.parse import urlparse
+import requests
+from bs4 import BeautifulSoup
+from .config import USER_AGENT,REQUEST_TIMEOUT,ALLOWED_SOURCE_HOSTS
+from .db import connect
+
+def clean(s): return re.sub(r"\s+"," ",s or "").strip()
+
+def classify(text,authority=""):
+ t=(text+" "+authority).replace("ي","ی").replace("ك","ک")
+ if "وحدت رویه" in t and "دیوان عدالت" in t: return "unified_administrative"
+ if "وحدت رویه" in t and "دیوان عالی" in t: return "unified_supreme"
+ if "هیأت عمومی دیوان عدالت اداری" in t or "هیات عمومی دیوان عدالت اداری" in t: return "administrative_general"
+ if "ایجاد رویه" in t: return "precedent"
+ if "رأی دادگاه" in t or "رای دادگاه" in t: return "ordinary"
+ return "unknown"
+
+def parse_decision(html,url):
+ soup=BeautifulSoup(html,"html.parser")
+ for x in soup(["script","style","noscript"]): x.decompose()
+ visible=clean(soup.get_text(" ",strip=True))
+ title=clean(soup.title.get_text()) if soup.title else ""
+ main=soup.find("main") or soup.find(id=re.compile("Review|titr1",re.I)) or soup.body
+ full=clean(main.get_text(" ",strip=True) if main else visible)
+ def pick(pattern):
+  m=re.search(pattern,visible,re.I); return clean(m.group(1)) if m else ""
+ number=pick(r"(?:شماره دادنامه|شماره)\s*[:：]?\s*([0-9۰-۹]{10,})")
+ case=pick(r"پرونده\s*[:：]?\s*([0-9۰-۹]{10,})")
+ date=pick(r"تاریخ\s*[:：]?\s*([0-9۰-۹]{4}/[0-9۰-۹]{1,2}/[0-9۰-۹]{1,2})")
+ branch=pick(r"شعبه\s*[:：]?\s*([^،؛]{3,100})")
+ judge=pick(r"قاضی\s*[:：]?\s*([^،؛]{2,80})")
+ authority=next((x for x in ["هیأت عمومی وحدت رویه دیوان عالی کشور","هیأت عمومی دیوان عدالت اداری","شعبه دیوان عالی کشور","شعبه تجدیدنظر دیوان عدالت اداری","شعبه بدوی دیوان عدالت اداری","دادگاه تجدیدنظر استان","دادگاه بدوی"] if x in visible),"")
+ subject=pick(r"موضوع\s*[:：]?\s*([^،؛]{3,200})")
+ group="کیفری" if "کیفری" in visible[:2500] else ("اداری" if "اداری" in visible[:2500] else "حقوقی")
+ return dict(source_url=url,source_site=urlparse(url).netloc,source_record_id=url.rstrip("/").split("/")[-1],
+ title=title,decision_number=number,case_number=case,decision_date=date,authority=authority,branch=branch,
+ judge=judge,subject=subject,group_name=group,decision_type=classify(visible,authority),
+ legal_citations="",keywords="",full_text=full,content_hash=hashlib.sha256(full.encode()).hexdigest(),
+ retrieved_at=datetime.now(timezone.utc).isoformat())
+
+def save(rec):
+ c=connect(); keys=list(rec)
+ sql=f"INSERT INTO decisions ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(source_url) DO UPDATE SET "+",".join(f"{k}=excluded.{k}" for k in keys if k!="source_url")+",updated_at=CURRENT_TIMESTAMP"
+ c.execute(sql,[rec[k] for k in keys]); c.commit()
+ row=c.execute("SELECT id FROM decisions WHERE source_url=?",(rec["source_url"],)).fetchone()
+ c.close(); return row["id"]
+
+def ingest_url(url):
+ parsed=urlparse(url)
+ if parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS:
+  raise ValueError("فقط نشانی HTTPS عمومی سامانه ara.jri.ac.ir مجاز است.")
+ r=requests.get(url,headers={"User-Agent":USER_AGENT},timeout=REQUEST_TIMEOUT); r.raise_for_status()
+ r.encoding=r.apparent_encoding or r.encoding
+ rec=parse_decision(r.text,url)
+ if len(rec["full_text"])<250: raise ValueError("متن استخراج‌شده کوتاه است؛ صفحه کامل دریافت نشده یا دسترسی محدود است.")
+ return save(rec),rec
+
+def ingest_html(html,url): return save(parse_decision(html,url))

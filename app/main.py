@@ -1,0 +1,71 @@
+import hmac
+from fastapi import FastAPI,HTTPException,Query,Header,Depends
+from pydantic import BaseModel,HttpUrl
+from .db import connect
+from .ingest import ingest_url,ingest_html
+from .config import API_KEY
+app=FastAPI(title="Iran Judicial Decisions API",version="0.2.0",description="بانک پژوهشی آرای قضایی ایران؛ داده‌ها تا زمان بازبینی مستقل تأییدنشده‌اند.")
+class URLIn(BaseModel): url:HttpUrl
+class HTMLIn(BaseModel): url:HttpUrl; html:str
+
+def require_ingest_key(x_api_key:str|None=Header(default=None)):
+ if not API_KEY:
+  raise HTTPException(503,"برای فعال‌سازی عملیات ورود داده، API_KEY را در محیط سرور تنظیم کنید.")
+ if not x_api_key or not hmac.compare_digest(x_api_key,API_KEY):
+  raise HTTPException(401,"کلید API نامعتبر است.")
+
+@app.get("/health")
+def health():
+ c=connect()
+ try: return {"status":"ok","database":"ok" if c.execute("SELECT 1").fetchone()[0]==1 else "error"}
+ finally: c.close()
+
+@app.post("/ingest/url")
+def ingest_url_api(body:URLIn,_=Depends(require_ingest_key)):
+ try:
+  i,r=ingest_url(str(body.url)); return {"id":i,"title":r["title"],"number":r["decision_number"],"type":r["decision_type"]}
+ except Exception as e: raise HTTPException(400,str(e))
+
+@app.post("/ingest/html")
+def ingest_html_api(body:HTMLIn,_=Depends(require_ingest_key)):
+ try:
+  from urllib.parse import urlparse
+  if urlparse(str(body.url)).hostname != "ara.jri.ac.ir": raise ValueError("فقط داده‌های منتسب به سامانه ملی آرای قضایی پذیرفته می‌شود.")
+  return {"id":ingest_html(body.html,str(body.url))}
+ except Exception as e: raise HTTPException(400,str(e))
+
+@app.get("/decisions")
+def search(q:str="",decision_type:str="",authority:str="",group_name:str="",limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0)):
+ c=connect()
+ try:
+  if q.strip():
+   terms=" AND ".join('"'+x.replace('"',"")+'"' for x in q.split())
+   sql="SELECT d.id,d.title,d.decision_number,d.decision_date,d.authority,d.branch,d.subject,d.decision_type,d.verification_status,d.source_url FROM decisions_fts JOIN decisions d ON d.id=decisions_fts.rowid WHERE decisions_fts MATCH ?"; args=[terms]
+  else:
+   sql="SELECT id,title,decision_number,decision_date,authority,branch,subject,decision_type,verification_status,source_url FROM decisions WHERE 1=1"; args=[]
+  for col,val in [("decision_type",decision_type),("authority",authority),("group_name",group_name)]:
+   if val: sql+=(" AND d." if q.strip() else " AND ")+col+"=?"; args.append(val)
+  sql+=" ORDER BY COALESCE(decision_date,'') DESC,id DESC LIMIT ? OFFSET ?"; args += [limit,offset]
+  return {"items":[dict(x) for x in c.execute(sql,args).fetchall()],"limit":limit,"offset":offset}
+ except Exception as e: raise HTTPException(400,str(e))
+ finally: c.close()
+
+@app.get("/decisions/{decision_id}")
+def get_decision(decision_id:int):
+ c=connect()
+ try:
+  row=c.execute("SELECT * FROM decisions WHERE id=?",(decision_id,)).fetchone()
+  if not row: raise HTTPException(404,"رأی یافت نشد")
+  return dict(row)
+ finally: c.close()
+
+@app.get("/stats")
+def stats():
+ c=connect()
+ try:
+  total=c.execute("SELECT COUNT(*) n FROM decisions").fetchone()["n"]
+  types=[dict(x) for x in c.execute("SELECT decision_type,COUNT(*) count FROM decisions GROUP BY decision_type")]
+  exists=c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_runs'").fetchone()
+  last=c.execute("SELECT MAX(finished_at) FROM sync_runs WHERE status='success'").fetchone()[0] if exists else None
+  return {"total":total,"by_type":types,"last_successful_sync":last}
+ finally: c.close()
