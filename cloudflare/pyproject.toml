@@ -1,0 +1,9 @@
+[project]
+name = "iran-judicial-decisions-cloudflare"
+version = "0.1.0"
+description = "Cloudflare Python Worker API for the Iranian judicial decisions research database"
+requires-python = ">=3.13"
+dependencies = ["fastapi>=0.115,<1", "beautifulsoup4>=4.12,<5"]
+
+[dependency-groups]
+dev = ["workers-py", "workers-runtime-sdk"]
