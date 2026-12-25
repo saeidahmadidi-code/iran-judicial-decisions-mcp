@@ -382,6 +382,32 @@ CREATE TABLE IF NOT EXISTS case_issue_authorities (
 CREATE INDEX IF NOT EXISTS idx_case_issue_authorities_issue
  ON case_issue_authorities(issue_id,id);
 
+
+CREATE TABLE IF NOT EXISTS case_argument_precedent_assessments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ argument_id INTEGER NOT NULL REFERENCES case_arguments(id) ON DELETE CASCADE,
+ decision_id INTEGER NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+ relation TEXT NOT NULL,
+ subject_comparison TEXT NOT NULL DEFAULT '',
+ cause_comparison TEXT NOT NULL DEFAULT '',
+ legal_issue_comparison TEXT NOT NULL DEFAULT '',
+ rule_comparison TEXT NOT NULL DEFAULT '',
+ issuing_body_comparison TEXT NOT NULL DEFAULT '',
+ temporal_comparison TEXT NOT NULL DEFAULT '',
+ material_distinctions TEXT NOT NULL DEFAULT '',
+ holding_summary TEXT NOT NULL DEFAULT '',
+ application_analysis TEXT NOT NULL DEFAULT '',
+ assessment_status TEXT NOT NULL DEFAULT 'candidate',
+ review_basis TEXT NOT NULL DEFAULT '',
+ decision_fingerprint TEXT NOT NULL,
+ authority_review_id INTEGER,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(relation IN ('supports','contradicts','distinguishes','overruled','cited_only','unknown')),
+ CHECK(assessment_status IN ('candidate','reviewed','rejected'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_argument_precedent_argument
+ ON case_argument_precedent_assessments(argument_id,id);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
