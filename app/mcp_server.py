@@ -1,4 +1,5 @@
 import os
+import json
 from mcp.server.fastmcp import FastMCP
 from .db import connect
 from .legal_dates import normalize_legal_date
@@ -11,7 +12,7 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
     assess_case_evidence_conflicts,review_case_evidence_conflict,
-    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map)
+    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,\n    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -353,3 +354,30 @@ if __name__ == "__main__":
         mcp.run(transport="streamable-http", host=os.getenv("MCP_HOST", "0.0.0.0"), port=int(os.getenv("MCP_PORT", "3001")))
     else:
         mcp.run(transport="stdio")
+
+@mcp.tool()
+def build_case_analysis_context_tool(case_id:int)->dict:
+    """ساخت زمینه ساختاریافته پرونده بدون استنتاج خودکار حکم یا نتیجه دعوا."""
+    return build_case_analysis_context(case_id)
+
+@mcp.tool()
+def create_case_analysis_report_tool(case_id:int, report_payload_json:str,
+                                     report_type:str="full_case_strategy",scope:str="case",
+                                     issue_id:int=0,analysis_version:str="C-5.1")->dict:
+    """ثبت پیش‌نویس گزارش تحلیل ساختاریافته؛ payload باید JSON object و شامل همه بخش‌های الزامی باشد."""
+    try:
+        payload=json.loads(report_payload_json)
+    except (TypeError,ValueError):
+        return {"status":"invalid_report_json"}
+    return create_case_analysis_report(case_id,payload,report_type,scope,issue_id or None,analysis_version)
+
+@mcp.tool()
+def get_case_analysis_report_tool(report_id:int)->dict:
+    """بازیابی گزارش و تشخیص stale شدن آن بر اساس fingerprint ورودی‌های پرونده."""
+    return get_case_analysis_report(report_id)
+
+@mcp.tool()
+def review_case_analysis_report_tool(report_id:int,status:str,review_basis:str)->dict:
+    """ثبت بازبینی انسانی گزارش به وضعیت reviewed یا final؛ گزارش stale قابل نهایی‌سازی نیست."""
+    return review_case_analysis_report(report_id,status,review_basis)
+
