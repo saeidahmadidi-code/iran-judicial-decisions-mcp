@@ -10,7 +10,7 @@ from .decision_relationships import record_decision_relationship, list_decision_
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
-    assess_case_evidence_conflicts,review_case_evidence_conflict)
+    assess_case_evidence_conflicts,review_case_evidence_conflict,\n    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -244,6 +244,31 @@ def review_case_evidence_conflict_tool(case_id: int, fact_id: int, evidence_a_id
     """ثبت نتیجه بازبینی انسانی تعارض ادله با الزام استدلال و مبنای بازبینی."""
     return review_case_evidence_conflict(case_id,fact_id,evidence_a_id,evidence_b_id,
         outcome,reasoning,review_basis,legal_or_evidentiary_basis)
+
+
+@mcp.tool()
+def add_case_argument_tool(issue_id:int,side:str,argument_kind:str,proposition:str,
+                           reasoning:str="",legal_basis:str="",status:str="candidate")->dict:
+    """ثبت استدلال یکی از طرفین یا نظر دادگاه ذیل یک مسئله حقوقی."""
+    return add_case_argument(issue_id,side,argument_kind,proposition,reasoning,legal_basis,status)
+
+@mcp.tool()
+def link_case_argument_tool(argument_id:int,relation:str,element_id:int=0,fact_id:int=0,
+                            evidence_id:int=0,explanation:str="")->dict:
+    """اتصال استدلال به دقیقاً یک رکن، واقعه یا دلیل."""
+    return link_case_argument(argument_id,relation,element_id or None,fact_id or None,
+                              evidence_id or None,explanation)
+
+@mcp.tool()
+def review_case_argument_tool(argument_id:int,review_type:str,severity:str,challenge:str,
+                              disposition:str,review_basis:str,response:str="")->dict:
+    """ثبت بازبینی حمایتی یا خصمانه مستقل، شدت ایراد، پاسخ و نتیجه بازبینی."""
+    return review_case_argument(argument_id,review_type,severity,challenge,disposition,review_basis,response)
+
+@mcp.tool()
+def get_case_argument_map_tool(issue_id:int)->dict:
+    """نمایش استدلال‌های دو طرف، پیوند آن‌ها با وقایع/ارکان/ادله و ایرادهای بازبین."""
+    return get_case_argument_map(issue_id)
 
 @mcp.tool()
 def create_case_tool(title: str, jurisdiction: str = "", procedural_stage: str = "unknown",
