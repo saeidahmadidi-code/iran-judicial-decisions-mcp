@@ -120,7 +120,15 @@ CREATE TRIGGER IF NOT EXISTS decisions_au AFTER UPDATE ON decisions BEGIN
 END;
 '''
 
-REFERENCE_LEGAL_DATE_MIGRATIONS = {
+REFERENCE_MIGRATIONS = {
+ "canonical_law_title": "TEXT NOT NULL DEFAULT ''",
+ "law_match_status": "TEXT NOT NULL DEFAULT 'unresolved'",
+ "law_match_method": "TEXT NOT NULL DEFAULT 'none'",
+ "law_source_status": "TEXT NOT NULL DEFAULT 'not_verified'",
+ "law_catalog_version": "TEXT NOT NULL DEFAULT ''",
+}
+
+LEGAL_DATE_MIGRATIONS = {
  "date_calendar": "TEXT NOT NULL DEFAULT 'unknown'",
  "adopted_date_original": "TEXT",
  "published_date_original": "TEXT",
@@ -134,14 +142,6 @@ LEGAL_VERSION_DATE_MIGRATIONS = {
  "published_at_original": "TEXT",
  "effective_from_original": "TEXT",
  "repealed_at_original": "TEXT",
-}
-
-MIGRATIONS = {
- "canonical_law_title": "TEXT NOT NULL DEFAULT ''",
- "law_match_status": "TEXT NOT NULL DEFAULT 'unresolved'",
- "law_match_method": "TEXT NOT NULL DEFAULT 'none'",
- "law_source_status": "TEXT NOT NULL DEFAULT 'not_verified'",
- "law_catalog_version": "TEXT NOT NULL DEFAULT ''",
 }
 
 MIGRATIONS = {
