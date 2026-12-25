@@ -8,6 +8,8 @@ from .ingest import ingest_url,ingest_html
 from .config import API_KEY
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
+from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
+    add_case_issue,record_burden_assessment,get_case_dossier)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -44,6 +46,49 @@ class DecisionRelationshipIn(BaseModel):
  review_basis:str
  assessment_status:Literal["provisional","verified","rejected"]="provisional"
  official_source_url:str=""
+
+class CaseCreateIn(BaseModel):
+ title:str
+ jurisdiction:str=""
+ procedural_stage:str="unknown"
+ objective:str=""
+ confidentiality_note:str=""
+
+class CaseFactIn(BaseModel):
+ statement:str
+ fact_status:Literal["established","admitted","disputed","alleged","inferred","unknown"]="alleged"
+ source_type:Literal["party_assertion","admission","document","testimony","expert_opinion","official_record","court_finding","other"]="party_assertion"
+ event_date:str=""
+ calendar:Literal["jalali","gregorian"]="jalali"
+
+class CaseEvidenceIn(BaseModel):
+ evidence_type:str="other"
+ description:str
+ source_reference:str=""
+ authenticity_status:Literal["verified","unverified","disputed","rejected"]="unverified"
+ evidentiary_note:str=""
+
+class FactEvidenceLinkIn(BaseModel):
+ fact_id:int
+ evidence_id:int
+ relation:Literal["supports","contradicts","contextual","neutral"]
+ explanation:str=""
+
+class CaseIssueIn(BaseModel):
+ issue:str
+ legal_question:str
+ governing_rule_status:Literal["verified","candidate","conflicted","unresolved"]="unresolved"
+ legal_basis:str=""
+ unresolved_points:str=""
+
+class CaseBurdenIn(BaseModel):
+ responsible_party:str
+ burden_description:str
+ legal_basis:str
+ issue_id:int|None=None
+ evidentiary_gap:str=""
+ assessment_status:Literal["provisional","reviewed","unresolved"]="provisional"
+ review_basis:str=""
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -161,6 +206,59 @@ def get_decision_relationships(decision_id:int,direction:Literal["both","citing"
  result=list_decision_relationships(decision_id,direction)
  if result.get("status")=="decision_not_found":
   raise HTTPException(404,"رأی یافت نشد")
+ return result
+
+@app.post("/cases")
+def create_case_api(body:CaseCreateIn,_=Depends(require_ingest_key)):
+ return create_case(body.title,body.jurisdiction,body.procedural_stage,body.objective,body.confidentiality_note)
+
+@app.post("/cases/{case_id}/facts")
+def add_case_fact_api(case_id:int,body:CaseFactIn,_=Depends(require_ingest_key)):
+ result=add_case_fact(case_id,body.statement,body.fact_status,body.source_type,body.event_date,body.calendar)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ if result.get("status") not in {"fact_recorded"}: raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/{case_id}/evidence")
+def add_case_evidence_api(case_id:int,body:CaseEvidenceIn,_=Depends(require_ingest_key)):
+ result=add_case_evidence(case_id,body.evidence_type,body.description,body.source_reference,
+                          body.authenticity_status,body.evidentiary_note)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ if result.get("status") not in {"evidence_recorded"}: raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/{case_id}/fact-evidence-links")
+def link_fact_evidence_api(case_id:int,body:FactEvidenceLinkIn,_=Depends(require_ingest_key)):
+ dossier=get_case_dossier(case_id)
+ if dossier.get("status")!="found": raise HTTPException(404,"پرونده یافت نشد")
+ fact_ids={x["id"] for x in dossier["facts"]}
+ evidence_ids={x["id"] for x in dossier["evidence"]}
+ if body.fact_id not in fact_ids or body.evidence_id not in evidence_ids:
+  raise HTTPException(422,"واقعه و دلیل باید متعلق به همین پرونده باشند.")
+ result=link_fact_evidence(body.fact_id,body.evidence_id,body.relation,body.explanation)
+ if result.get("status")!="link_recorded": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/{case_id}/issues")
+def add_case_issue_api(case_id:int,body:CaseIssueIn,_=Depends(require_ingest_key)):
+ result=add_case_issue(case_id,body.issue,body.legal_question,body.governing_rule_status,
+                       body.legal_basis,body.unresolved_points)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ if result.get("status") not in {"issue_recorded"}: raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/{case_id}/burden-assessments")
+def record_case_burden_api(case_id:int,body:CaseBurdenIn,_=Depends(require_ingest_key)):
+ result=record_burden_assessment(case_id,body.responsible_party,body.burden_description,
+      body.legal_basis,body.issue_id,body.evidentiary_gap,body.assessment_status,body.review_basis)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ if result.get("status") not in {"burden_assessment_recorded"}: raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/{case_id}")
+def get_case_dossier_api(case_id:int,_=Depends(require_ingest_key)):
+ result=get_case_dossier(case_id)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
  return result
 
 @app.get("/decisions/{decision_id}")
