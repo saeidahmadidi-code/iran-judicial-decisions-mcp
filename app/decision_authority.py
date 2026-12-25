@@ -1,5 +1,6 @@
 """Human-reviewed classification of judicial authority and binding effect."""
 from datetime import date, datetime, timezone
+from urllib.parse import urlparse
 from .db import connect
 
 AUTHORITY_CLASSES = {
@@ -66,6 +67,10 @@ def record_decision_authority_review(
                     "status": "official_effect_source_required",
                     "notice": "برای احراز اثر الزام‌آور، نشانی منبع رسمی مبنای اثر باید ثبت شود.",
                 }
+            parsed_source = urlparse(official_effect_source.strip())
+            if parsed_source.scheme != "https" or not parsed_source.hostname or parsed_source.username or parsed_source.password:
+                return {"status": "invalid_official_effect_source",
+                        "notice": "منبع اثر باید نشانی HTTPS معتبر و فاقد اطلاعات ورود باشد."}
         if legal_effect in {"generally_binding", "binding_on_authorities"} and binding_scope == "none":
             return {"status": "inconsistent_binding_scope"}
         if legal_effect in {"persuasive", "non_binding"} and binding_scope in {"general", "administrative_authorities"}:
