@@ -70,14 +70,15 @@ def find_decisions_by_reference(reference_number: str, reference_type: str = "م
         law_filter = resolved["canonical_law_title"]
     c = connect()
     try:
+        equivalent_kind = "مواد" if kind == "ماده" else ("ماده" if kind == "مواد" else kind)
         sql = """SELECT d.id,d.title,d.decision_number,d.decision_date,d.authority,
                       d.decision_type,d.authenticity_status,d.legal_status,d.binding_effect,
                       r.reference_type,r.reference_number,r.law_name,r.canonical_law_title,
                       r.law_match_status,r.law_match_method,r.law_source_status,
                       r.citation_text,r.context,d.source_url
                FROM decision_references r JOIN decisions d ON d.id=r.decision_id
-               WHERE r.reference_number=? AND r.reference_type=?"""
-        args = [number, kind]
+               WHERE r.reference_number=? AND r.reference_type IN (?,?)"""
+        args = [number, kind, equivalent_kind]
         if law_filter:
             sql += " AND r.canonical_law_title=? AND r.law_match_status='matched_catalog'"
             args.append(law_filter)
