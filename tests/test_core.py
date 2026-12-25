@@ -919,8 +919,8 @@ class CoreTests(unittest.TestCase):
         from app.case_authorities import link_issue_authority
         cid=create_case("پرونده پیوند منبع")[ "case_id" ]
         issue=add_case_issue(cid,"مسئله","پرسش")
-        self.assertEqual(link_issue_authority(issue["issue_id"],"provision","direct","ارتباط","مبنا")["status"],
-                         "valid_as_of_date_required")
+        self.assertEqual(link_issue_authority(issue["issue_id"],"provision","direct","ارتباط","مبنا",
+                         provision_id=1)["status"],"valid_as_of_date_required")
         self.assertEqual(link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنا",
                          provision_id=1,decision_id=1)["status"],"exactly_one_matching_authority_required")
         self.assertEqual(link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنا",
@@ -954,7 +954,7 @@ class CoreTests(unittest.TestCase):
         decision_id=save(parse_decision("<html><body><main>متن رأی آزمایشی با محتوای کافی.</main></body></html>",
                                         "https://ara.jri.ac.ir/Judge/Text/9002"))
         result=link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنای حقوقی",
-                                    "reviewed",decision_id=decision_id)
+                                    "reviewed",decision_id=decision_id,review_basis="آزمون احراز اصالت و اثر")
         self.assertEqual(result["status"],"decision_authenticity_or_effect_not_verified")
 
     def test_issue_authority_rest_api_round_trip(self):
