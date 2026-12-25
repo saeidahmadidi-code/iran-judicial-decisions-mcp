@@ -1,4 +1,6 @@
 import hmac
+from datetime import datetime,timezone
+from typing import Literal
 from fastapi import FastAPI,HTTPException,Query,Header,Depends
 from pydantic import BaseModel,HttpUrl
 from .db import connect
@@ -14,9 +16,15 @@ class HTMLIn(BaseModel):
  url:HttpUrl
  html:str
 
+class ReviewIn(BaseModel):
+ authenticity_status:Literal["unverified","verified","rejected"]="unverified"
+ legal_status:Literal["unknown","valid","amended","overruled","expired","repealed"]="unknown"
+ binding_effect:Literal["unknown","generally_binding","persuasive","case_specific","non_binding"]="unknown"
+ legal_basis:str=""
+
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
-  raise HTTPException(503,"برای فعال‌سازی عملیات ورود داده، API_KEY را در محیط سرور تنظیم کنید.")
+  raise HTTPException(503,"برای فعال‌سازی عملیات ورود و بازبینی داده، API_KEY را در محیط سرور تنظیم کنید.")
  if not x_api_key or not hmac.compare_digest(x_api_key,API_KEY):
   raise HTTPException(401,"کلید API نامعتبر است.")
 
@@ -43,6 +51,30 @@ def ingest_html_api(body:HTMLIn,_=Depends(require_ingest_key)):
   return {"id":i,"authenticity_status":"unverified","legal_status":"unknown","binding_effect":"unknown"}
  except Exception as e:
   raise HTTPException(400,str(e))
+
+@app.put("/decisions/{decision_id}/review")
+def review_decision(decision_id:int,body:ReviewIn,_=Depends(require_ingest_key)):
+ if (body.legal_status!="unknown" or body.binding_effect!="unknown") and not body.legal_basis.strip():
+  raise HTTPException(422,"برای تعیین اعتبار حقوقی یا اثر الزام‌آوری، درج مبنای قانونی/استنادی الزامی است.")
+ c=connect()
+ try:
+  row=c.execute("SELECT source_fingerprint FROM decisions WHERE id=?",(decision_id,)).fetchone()
+  if not row:
+   raise HTTPException(404,"رأی یافت نشد")
+  legacy_status={"verified":"verified","rejected":"rejected","unverified":"unverified"}[body.authenticity_status]
+  verified_at=datetime.now(timezone.utc).isoformat()
+  c.execute("""UPDATE decisions SET authenticity_status=?,legal_status=?,binding_effect=?,
+               legal_basis=?,verified_at=?,reviewed_fingerprint=source_fingerprint,
+               verification_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+            (body.authenticity_status,body.legal_status,body.binding_effect,body.legal_basis.strip(),
+             verified_at,legacy_status,decision_id))
+  c.commit()
+  return {"id":decision_id,"authenticity_status":body.authenticity_status,
+          "legal_status":body.legal_status,"binding_effect":body.binding_effect,
+          "legal_basis":body.legal_basis.strip(),"verified_at":verified_at,
+          "reviewed_fingerprint":row["source_fingerprint"]}
+ finally:
+  c.close()
 
 @app.get("/decisions")
 def search(q:str="",decision_type:str="",authority:str="",group_name:str="",
