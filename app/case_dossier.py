@@ -470,11 +470,14 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
           p.provision_number,p.provision_text,p.text_fingerprint AS provision_fingerprint,
           v.version_label,v.valid_from,v.valid_to,v.effective_from,v.published_at,v.repealed_at,
           v.text_fingerprint AS version_fingerprint,v.authenticity_status,
-          v.temporal_evidence_status,v.source_verified_at,v.source_url
+          v.temporal_evidence_status,v.source_verified_at,v.source_url,
+          i.canonical_title,i.instrument_type,i.issuer,i.approval_number,
+          i.adopted_date,i.published_date,i.effective_date,i.status AS instrument_status
         FROM legal_provisions p JOIN legal_instrument_versions v ON v.id=p.version_id
+        JOIN legal_instruments i ON i.id=v.instrument_id
         WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
-          JOIN case_issues i ON i.id=l.issue_id
-          WHERE i.case_id=? AND l.authority_kind='provision' AND l.provision_id=p.id)
+          JOIN case_issues ci ON ci.id=l.issue_id
+          WHERE ci.case_id=? AND l.authority_kind='provision' AND l.provision_id=p.id)
         ORDER BY p.id""")
     decision_authority_reviews=rows("""SELECT r.* FROM decision_authority_reviews r
         WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
@@ -487,6 +490,14 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
           WHERE i.case_id=? AND l.authority_kind='decision'
           AND (l.decision_id=r.citing_decision_id OR l.decision_id=r.cited_decision_id))
         ORDER BY r.id""")
+    related_decisions=rows("""SELECT d.* FROM decisions d
+        WHERE EXISTS (SELECT 1 FROM decision_relationships r
+          WHERE (r.citing_decision_id=d.id OR r.cited_decision_id=d.id)
+          AND EXISTS (SELECT 1 FROM case_issue_authorities l
+            JOIN case_issues i ON i.id=l.issue_id
+            WHERE i.case_id=? AND l.authority_kind='decision'
+            AND (l.decision_id=r.citing_decision_id OR l.decision_id=r.cited_decision_id)))
+        ORDER BY d.id""")
     argument_precedent_assessments=rows("""SELECT p.* FROM case_argument_precedent_assessments p
         JOIN case_arguments a ON a.id=p.argument_id
         JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY p.id""")
@@ -497,6 +508,7 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
              "argument_links":argument_links,"argument_reviews":argument_reviews,
              "issue_authorities":issue_authorities,
              "linked_decisions":linked_decisions,
+             "related_decisions":related_decisions,
              "linked_provisions":linked_provisions,
              "decision_authority_reviews":decision_authority_reviews,
              "decision_relationships":decision_relationships,
