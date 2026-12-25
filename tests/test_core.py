@@ -391,5 +391,41 @@ class CoreTests(unittest.TestCase):
         result = review_amendment_event(event["event_id"],"verified","verified","بررسی اصل سند")
         self.assertEqual(result["status"],"effective_date_evidence_required")
 
+    def test_conflict_screening_never_auto_selects_governing_law(self):
+        from app.db import connect
+        from app.legal_conflicts import assess_conflict_candidates
+        db = connect()
+        a = db.execute("INSERT INTO legal_instruments(canonical_title,instrument_type,issuer) VALUES(?,?,?)",
+                       ("قانون عام نمونه","law","مجلس")).lastrowid
+        b = db.execute("INSERT INTO legal_instruments(canonical_title,instrument_type,issuer) VALUES(?,?,?)",
+                       ("آیین‌نامه خاص نمونه","regulation","هیأت وزیران")).lastrowid
+        va = db.execute("INSERT INTO legal_instrument_versions(instrument_id,version_label,full_text) VALUES(?,?,?)",
+                        (a,"نسخه اول","متن الف")).lastrowid
+        vb = db.execute("INSERT INTO legal_instrument_versions(instrument_id,version_label,full_text) VALUES(?,?,?)",
+                        (b,"نسخه اول","متن ب")).lastrowid
+        db.commit(); db.close()
+        result = assess_conflict_candidates(va,vb)
+        self.assertEqual(result["status"],"screened_not_decided")
+        self.assertIsNone(result["conclusion"])
+        self.assertFalse(result["both_versions_verified"])
+        self.assertIn("hierarchy",[x["principle"] for x in result["principle_flags"]])
+
+    def test_conflict_review_requires_reasoned_legal_basis(self):
+        from app.db import connect
+        from app.legal_conflicts import record_conflict_review
+        db = connect()
+        iid = db.execute("INSERT INTO legal_instruments(canonical_title) VALUES(?)",("قانون الف",)).lastrowid
+        va = db.execute("INSERT INTO legal_instrument_versions(instrument_id,version_label) VALUES(?,?)",(iid,"الف")).lastrowid
+        vb = db.execute("INSERT INTO legal_instrument_versions(instrument_id,version_label) VALUES(?,?)",(iid,"ب")).lastrowid
+        db.commit(); db.close()
+        self.assertEqual(record_conflict_review(va,vb,"a_preferred","","استدلال")["status"],
+                         "legal_basis_and_reasoning_required")
+        saved = record_conflict_review(va,vb,"unresolved","اصل ۱۷۰ قانون اساسی","تعارض نیازمند بررسی بیشتر است")
+        self.assertEqual(saved["status"],"review_recorded")
+
+    def test_conflict_screening_rejects_missing_versions(self):
+        from app.legal_conflicts import assess_conflict_candidates
+        self.assertEqual(assess_conflict_candidates(1001,1002)["status"],"version_not_found")
+
 if __name__ == '__main__':
     unittest.main()
