@@ -24,6 +24,19 @@ CREATE TABLE IF NOT EXISTS decisions (
 );
 CREATE INDEX IF NOT EXISTS idx_number ON decisions(decision_number);
 CREATE INDEX IF NOT EXISTS idx_date ON decisions(decision_date);
+CREATE TABLE IF NOT EXISTS decision_references (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ decision_id INTEGER NOT NULL,
+ reference_type TEXT NOT NULL,
+ reference_number TEXT NOT NULL,
+ reference_suffix TEXT NOT NULL DEFAULT '',
+ law_name TEXT NOT NULL DEFAULT '',
+ citation_text TEXT NOT NULL,
+ context TEXT NOT NULL DEFAULT '',
+ UNIQUE(decision_id,reference_type,reference_number,reference_suffix,law_name)
+);
+CREATE INDEX IF NOT EXISTS idx_reference_number ON decision_references(reference_number);
+CREATE INDEX IF NOT EXISTS idx_reference_law ON decision_references(law_name);
 CREATE INDEX IF NOT EXISTS idx_type ON decisions(decision_type);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
