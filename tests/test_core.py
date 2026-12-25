@@ -35,21 +35,29 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(tuple(row),('unverified','unknown','unknown'))
         c.close()
 
-    def test_resync_preserves_manual_legal_review(self):
+    def test_review_is_preserved_only_for_same_source_fingerprint(self):
         from app.db import connect
         from app.ingest import parse_decision, save
         html='<html><body><main>متن رأی آزمایشی دارای محتوای کافی برای ذخیره و بررسی.</main></body></html>'
-        rec=parse_decision(html,'https://ara.jri.ac.ir/Judge/Text/124')
+        url='https://ara.jri.ac.ir/Judge/Text/124'
+        rec=parse_decision(html,url)
         rid=save(rec)
         c=connect()
-        c.execute("UPDATE decisions SET authenticity_status='verified',legal_status='valid',binding_effect='persuasive',legal_basis='مبنای نمونه' WHERE id=?",(rid,))
+        c.execute("""UPDATE decisions SET authenticity_status='verified',legal_status='valid',
+                     binding_effect='persuasive',legal_basis='مبنای نمونه',
+                     reviewed_fingerprint=source_fingerprint WHERE id=?""",(rid,))
         c.commit()
         c.close()
-        rec['full_text'] += ' نسخه به‌روزشده'
         save(rec)
         c=connect()
         row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis FROM decisions WHERE id=?",(rid,)).fetchone()
         self.assertEqual(tuple(row),('verified','valid','persuasive','مبنای نمونه'))
+        c.close()
+        changed=parse_decision('<html><body><main>متن تغییر یافته رأی با اطلاعات تازه و متفاوت.</main></body></html>',url)
+        save(changed)
+        c=connect()
+        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis,reviewed_fingerprint FROM decisions WHERE id=?",(rid,)).fetchone()
+        self.assertEqual(tuple(row),('unverified','unknown','unknown','',None))
         c.close()
 
     def test_legacy_database_is_migrated_without_data_loss(self):
@@ -68,8 +76,8 @@ class CoreTests(unittest.TestCase):
         c.close()
         from app.db import connect
         c=connect()
-        row=c.execute("SELECT full_text,authenticity_status,legal_status,binding_effect FROM decisions WHERE id=1").fetchone()
-        self.assertEqual(tuple(row),('متن قدیمی','unverified','unknown','unknown'))
+        row=c.execute("SELECT full_text,authenticity_status,legal_status,binding_effect,source_fingerprint FROM decisions WHERE id=1").fetchone()
+        self.assertEqual(tuple(row),('متن قدیمی','unverified','unknown','unknown',''))
         c.close()
 
     def test_parse_rejects_non_official_host(self):
