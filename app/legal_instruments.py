@@ -4,6 +4,7 @@ No law text or date is treated as verified merely because it was entered.
 A version is eligible for date resolution only when both its source and its
 temporal evidence have been independently verified.
 """
+from datetime import date
 from .db import connect
 from .legal_text import normalize_persian
 
@@ -79,6 +80,11 @@ def get_legal_provision(instrument_id: int, provision_number: str,
 
 def resolve_applicable_law(instrument_id: int, as_of: str) -> dict:
     """Resolve only versions with verified source, authenticity and temporal evidence."""
+    try:
+        date.fromisoformat(as_of)
+    except (TypeError, ValueError):
+        return {"status": "invalid_as_of_date", "instrument_id": instrument_id,
+                "as_of": as_of, "required_format": "YYYY-MM-DD"}
     c = connect()
     try:
         instrument = c.execute(
