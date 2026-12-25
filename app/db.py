@@ -292,6 +292,50 @@ CREATE TABLE IF NOT EXISTS case_evidence_conflict_reviews (
 );
 CREATE INDEX IF NOT EXISTS idx_case_evidence_conflict_reviews_case
  ON case_evidence_conflict_reviews(case_id,fact_id,id);
+
+CREATE TABLE IF NOT EXISTS case_arguments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ issue_id INTEGER NOT NULL REFERENCES case_issues(id) ON DELETE CASCADE,
+ side TEXT NOT NULL,
+ argument_kind TEXT NOT NULL,
+ proposition TEXT NOT NULL,
+ reasoning TEXT NOT NULL DEFAULT '',
+ legal_basis TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'candidate',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(side IN ('claimant','respondent','third_party','court','other')),
+ CHECK(argument_kind IN ('legal','factual','procedural','evidentiary','remedial','other')),
+ CHECK(status IN ('candidate','supported','contested','unresolved','withdrawn'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_arguments_issue ON case_arguments(issue_id,id);
+CREATE TABLE IF NOT EXISTS case_argument_links (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ argument_id INTEGER NOT NULL REFERENCES case_arguments(id) ON DELETE CASCADE,
+ element_id INTEGER REFERENCES case_issue_elements(id) ON DELETE CASCADE,
+ fact_id INTEGER REFERENCES case_facts(id) ON DELETE CASCADE,
+ evidence_id INTEGER REFERENCES case_evidence(id) ON DELETE CASCADE,
+ relation TEXT NOT NULL,
+ explanation TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(relation IN ('supports','undermines','contextual','neutral')),
+ CHECK((element_id IS NOT NULL)+(fact_id IS NOT NULL)+(evidence_id IS NOT NULL)=1)
+);
+CREATE INDEX IF NOT EXISTS idx_case_argument_links_argument ON case_argument_links(argument_id,id);
+CREATE TABLE IF NOT EXISTS case_argument_reviews (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ argument_id INTEGER NOT NULL REFERENCES case_arguments(id) ON DELETE CASCADE,
+ review_type TEXT NOT NULL,
+ severity TEXT NOT NULL,
+ challenge TEXT NOT NULL,
+ response TEXT NOT NULL DEFAULT '',
+ disposition TEXT NOT NULL,
+ review_basis TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(review_type IN ('adversarial','supportive')),
+ CHECK(severity IN ('blocker','material','supplemental')),
+ CHECK(disposition IN ('upheld','revised','withdrawn','unresolved'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_argument_reviews_argument ON case_argument_reviews(argument_id,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
