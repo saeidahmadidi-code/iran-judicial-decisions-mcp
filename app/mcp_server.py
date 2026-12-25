@@ -95,6 +95,32 @@ def find_decisions_by_reference(reference_number: str, reference_type: str = "م
         c.close()
 
 @mcp.tool()
+
+@mcp.tool()
+def search_legal_instruments_tool(query: str = "", limit: int = 20) -> dict:
+    """جست‌وجوی قوانین ثبت‌شده؛ وجود رکورد به معنی احراز منبع یا اعتبار نیست."""
+    return search_legal_instruments(query, limit)
+
+
+@mcp.tool()
+def get_legal_instrument_tool(instrument_id: int) -> dict:
+    """دریافت مشخصات قانون و تاریخچه نسخه‌های ثبت‌شده آن."""
+    return get_legal_instrument(instrument_id)
+
+
+@mcp.tool()
+def get_legal_provision_tool(instrument_id: int, provision_number: str,
+                             provision_type: str = "ماده", as_of: str = "") -> dict:
+    """دریافت متن ماده ثبت‌شده و فراداده نسخه."""
+    return get_legal_provision(instrument_id, provision_number, provision_type, as_of)
+
+
+@mcp.tool()
+def resolve_applicable_law_tool(instrument_id: int, as_of: str) -> dict:
+    """تعیین نسخه قابل اعمال در تاریخ واقعه، مشروط به احراز منبع و زمان‌مندی."""
+    return resolve_applicable_law(instrument_id, as_of)
+
+
 def get_decision(decision_id: int) -> dict:
     """دریافت متن کامل، منبع، اصالت، اعتبار زمانی و اثر حقوقی یک رأی."""
     c = connect()
