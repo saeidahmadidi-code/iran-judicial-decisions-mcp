@@ -100,6 +100,29 @@ CREATE TABLE IF NOT EXISTS legal_provisions (
 );
 CREATE INDEX IF NOT EXISTS idx_legal_provision_lookup
  ON legal_provisions(provision_type,provision_number,provision_suffix,version_id);
+CREATE TABLE IF NOT EXISTS legal_amendment_events (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ instrument_id INTEGER NOT NULL REFERENCES legal_instruments(id) ON DELETE CASCADE,
+ event_kind TEXT NOT NULL,
+ change_kind TEXT NOT NULL DEFAULT 'unclassified',
+ effective_date TEXT,
+ effective_date_original TEXT NOT NULL DEFAULT '',
+ date_calendar TEXT NOT NULL DEFAULT 'unknown',
+ prior_provision_id INTEGER REFERENCES legal_provisions(id),
+ resulting_provision_id INTEGER REFERENCES legal_provisions(id),
+ description TEXT NOT NULL DEFAULT '',
+ source_url TEXT NOT NULL,
+ source_authority TEXT NOT NULL,
+ source_document_id TEXT NOT NULL DEFAULT '',
+ source_verified_at TEXT,
+ authenticity_status TEXT NOT NULL DEFAULT 'unverified',
+ temporal_evidence_status TEXT NOT NULL DEFAULT 'unknown',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(event_kind IN ('amendment','repeal','correction','interpretation','suspension','annulment','other')),
+ CHECK(change_kind IN ('added','modified','repealed','renumbered','unclassified'))
+);
+CREATE INDEX IF NOT EXISTS idx_legal_amendment_timeline
+ ON legal_amendment_events(instrument_id,effective_date,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
