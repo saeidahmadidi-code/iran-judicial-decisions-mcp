@@ -19,6 +19,7 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 - استفاده از TokenVerifier و AuthSettings داخلی MCP Python SDK.
 - اعتبارسنجی JWT با الگوریتم محدود RS256 و کلید عمومی دریافت‌شده از JWKS.
 - کنترل iss، aud، exp، kid، scopeهای الزامی و اتصال توکن به resource؛ توکن منقضی، با audience نادرست، resource نامنطبق یا scope ناکافی رد می‌شود.
+- برای سازگاری با Auth0 RBAC، مجوزها از claim استاندارد scope/scp و نیز آرایه permissions خوانده می‌شوند.
 - کش JWKS، timeout شبکه و عدم دنبال‌کردن redirect.
 - فعال‌سازی Protected Resource Metadata در مسیر استاندارد SDK.
 - حفظ transport محلی stdio بدون نیاز به OAuth.
@@ -64,6 +65,57 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 ## وضعیت حساب ChatGPT
 
 اتصال سفارشی MCP در ChatGPT تابع شرایط پلن و فضای کاری OpenAI است. طبق راهنمای رسمی، این قابلیت برای Business و Enterprise/Edu عرضه شده و از اپ موبایل پشتیبانی نمی‌شود. بنابراین پیاده‌سازی OAuth، محدودیت حساب Free یا اپ Android را برطرف نمی‌کند؛ فقط سرور را از نظر پروتکل برای اتصال مجاز آماده می‌سازد.
+
+
+## پیکربندی مشخص Auth0 (مسیر پیشنهادی)
+
+بررسی مستندات رسمی Auth0 و OpenAI نشان می‌دهد Auth0 اکنون از Resource Parameter Compatibility Profile پشتیبانی می‌کند و قابلیت CIMD با ثبت پویا را در وضعیت Early Access عرضه کرده است. بنابراین مسیر فنی قابل استفاده است، اما فعال‌سازی CIMD پویا ممکن است به دسترسی Early Access در tenant نیاز داشته باشد. <https://auth0.com/changelog?version=v202447>
+
+### ۱. ایجاد Tenant و آماده‌سازی اتصال
+
+- یک tenant در Auth0 ایجاد کنید و دامنه دقیق tenant را نگه دارید؛ برای نمونه فقط شکل دامنه است و نباید عیناً استفاده شود: `your-tenant.region.auth0.com`.
+- در Dashboard به Settings → Advanced بروید.
+- گزینه **Resource Parameter Compatibility Profile** را روی **Compatibility** قرار دهید.
+- گزینه **Include Issuer in Authorization Responses** را فعال کنید.
+- برای CIMD، گزینه **Client ID Metadata Document Registration** و سپس **Dynamic CIMD Registration** را فعال کنید؛ گزینه دوم به اول وابسته است و طبق مستند Auth0 در حال حاضر Early Access است.
+- اگر tenant دارای Rules قدیمی است، پیش از استفاده از CIMD باید آن‌ها به Actions منتقل شوند؛ Auth0 اعلام کرده CIMD با Rules فعال سازگار نیست.
+- اتصال ورود مورد استفاده باید برای third-party applications در سطح domain فعال باشد.
+
+منابع: https://auth0.com/docs/quickstart/mcp/mcp-sdk-python و https://auth0.com/blog/registering-mcp-clients-with-cimd-in-auth0/
+
+### ۲. ساخت API مخصوص این MCP
+
+در Auth0 یک API اختصاصی بسازید و Identifier آن را دقیقاً برابر URL عمومی MCP قرار دهید؛ نمونه نهایی پس از استقرار به شکل `https://<public-host>/mcp` خواهد بود. این مقدار باید با `MCP_OAUTH_RESOURCE_URL` یکسان باشد و به‌عنوان `MCP_OAUTH_AUDIENCE` نیز تنظیم شود.
+
+در Permissions یک مجوز با نام `mcp:access` تعریف کنید. در صورت فعال بودن RBAC، مجوز را از طریق Role/Permission به کاربر آزمایشی بدهید. کد این پروژه علاوه بر `scope`، آرایه `permissions` را نیز برای سازگاری با access tokenهای Auth0 بررسی می‌کند.
+
+### ۳. مقادیر محیط اجرا
+
+پس از ساخت API، مقدارهای زیر را از tenant واقعی دریافت کنید؛ هیچ مقدار فرضی را در محیط عملیاتی وارد نکنید:
+
+| متغیر | مقدار مورد انتظار |
+|---|---|
+| `MCP_OAUTH_ISSUER_URL` | issuer دقیق از OpenID Discovery؛ معمولاً دامنه tenant با slash پایانی |
+| `MCP_OAUTH_AUDIENCE` | API Identifier اختصاصی که در Auth0 ساخته‌اید |
+| `MCP_OAUTH_JWKS_URL` | مقدار `jwks_uri` در سند `/.well-known/openid-configuration` |
+| `MCP_OAUTH_RESOURCE_URL` | URL عمومی دقیق MCP؛ باید با API Identifier برابر باشد |
+| `MCP_OAUTH_REQUIRED_SCOPES` | `mcp:access` |
+
+سند Discovery را در این مسیر بررسی کنید: `https://<tenant-domain>/.well-known/openid-configuration`. مقدار `issuer` و `jwks_uri` را عیناً بردارید. پیش از اتصال باید در metadata این موارد نیز قابل احراز باشند: `code_challenge_methods_supported` شامل `S256`، پشتیبانی از روش کلاینت `none` برای public client، و `authorization_response_iss_parameter_supported: true`.
+
+### ۴. ثبت کلاینت ChatGPT در Auth0
+
+روش ترجیحی، CIMD است. ChatGPT در فرایند ساخت اتصال، سند Client ID Metadata خودش را ارائه می‌کند؛ نشانی دقیق آن را از مستندات/صفحه مدیریت اتصال همان سرور بردارید و URL را حدس نزنید. اگر ثبت پویای CIMD در tenant فعال و در دسترس نبود، از مسیر دستی Auth0 برای Import from URL استفاده کنید و همان URL رسمی ارائه‌شده توسط ChatGPT را وارد کنید. در هیچ‌یک از این مراحل client secret مشترک را داخل سند CIMD قرار ندهید.
+
+در Auth0 برای اتصال third-party، API grant و اتصال login در سطح domain باید درست تنظیم شده باشند. صرف ایجاد tenant یا API، مجوز ورود به کاربران را به‌طور خودکار نمی‌دهد.
+
+### ۵. محدودیت‌های عملیاتی این پروژه
+
+- Auth0 tenant و MCP server دو سرویس جدا هستند؛ دامنه tenant جایگزین HTTPS عمومی برای سرور MCP نیست.
+- برای سرور، یک endpoint عمومی HTTPS لازم است. دامنه پیش‌فرض `workers.dev` در صورت استقرار موفق Cloudflare می‌تواند نامزد باشد؛ تا زمان استقرار و آزمون، URL واقعی نداریم.
+- حساب ChatGPT Free فعلی شما همچنان امکان افزودن custom MCP connector را ندارد؛ OAuth این محدودیت پلن را تغییر نمی‌دهد.
+- این مسیر به API پولی مدل زبانی نیاز ندارد. قابلیت‌های پایه Auth0 را می‌توان در tenant رایگان ارزیابی کرد؛ اما دسترسی CIMD dynamic در Early Access است و شرایط/دسترسی tenant باید بررسی شود.
+- هیچ tenant، کلید، دامنه یا مجوزی به نمایندگی از کاربر ساخته نشده است؛ برای آن ورود به حساب Auth0 و تأیید مالک حساب لازم است.
 
 ## گردش‌کار تحلیل دوگذر
 
