@@ -199,7 +199,7 @@ class CoreTests(unittest.TestCase):
         self.assertIn('ماده 10',rec['legal_citations'])
         rid=save(rec)
         c=connect()
-        rows=c.execute('SELECT reference_type,reference_number,law_name FROM decision_references WHERE decision_id=? ORDER BY id',(rid,)).fetchall()
+        rows=c.execute('SELECT reference_type,reference_number,law_name,canonical_law_title,law_match_status,law_source_status FROM decision_references WHERE decision_id=? ORDER BY id',(rid,)).fetchall()
         self.assertEqual([(x['reference_type'],x['reference_number']) for x in rows],
                          [('ماده','10'),('تبصره','2')])
         self.assertEqual(rows[0]['canonical_law_title'],'قانون مدنی')
