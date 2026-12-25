@@ -700,5 +700,60 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(result["element_count"],2)
         self.assertEqual(result["unmapped_element_count"],2)
 
+
+    def test_evidence_conflict_analysis_finds_explicit_support_and_contradiction_pair(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_evidence,
+            link_fact_evidence,assess_case_evidence_conflicts)
+        cid=create_case("پرونده تعارض ادله")["case_id"]
+        fact=add_case_fact(cid,"تحویل مبیع در تاریخ معین انجام شده است.","disputed")
+        supporting=add_case_evidence(cid,"document","صورتجلسه تحویل","پیوست ۱","verified")
+        contradicting=add_case_evidence(cid,"document","گزارش عدم تحویل","پیوست ۲","unverified")
+        link_fact_evidence(fact["fact_id"],supporting["evidence_id"],"supports")
+        link_fact_evidence(fact["fact_id"],contradicting["evidence_id"],"contradicts")
+        result=assess_case_evidence_conflicts(cid)
+        self.assertEqual(result["conflict_pair_count"],1)
+        pair=result["pairs"][0]
+        self.assertEqual(pair["review_status"],"pending_review")
+        self.assertEqual(pair["supporting_authenticity"],"verified")
+        self.assertEqual(pair["contradicting_authenticity"],"unverified")
+        self.assertIn("درباره صدق واقعه",result["notice"])
+
+    def test_evidence_conflict_review_requires_reasoning_and_review_basis(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_evidence,
+            link_fact_evidence,review_case_evidence_conflict)
+        cid=create_case("پرونده بازبینی تعارض")["case_id"]
+        fact=add_case_fact(cid,"پرداخت انجام شده است.")
+        a=add_case_evidence(cid,"receipt","رسید پرداخت")
+        b=add_case_evidence(cid,"bank_record","گردش حساب")
+        link_fact_evidence(fact["fact_id"],a["evidence_id"],"supports")
+        link_fact_evidence(fact["fact_id"],b["evidence_id"],"contradicts")
+        missing=review_case_evidence_conflict(cid,fact["fact_id"],a["evidence_id"],b["evidence_id"],
+                                              "reconciled","استدلال","","")
+        self.assertEqual(missing["status"],"reasoning_and_review_basis_required")
+        saved=review_case_evidence_conflict(cid,fact["fact_id"],a["evidence_id"],b["evidence_id"],
+                                            "reconciled","تفاوت تاریخ ثبت و تاریخ پرداخت بررسی شد.",
+                                            "مقایسه اصل اسناد و گردش حساب","مبنای کارشناسی و سند بانکی")
+        self.assertEqual(saved["status"],"conflict_review_recorded")
+
+    def test_evidence_conflict_analysis_reflects_human_review_and_rejects_unlinked_pair(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_evidence,
+            link_fact_evidence,review_case_evidence_conflict,assess_case_evidence_conflicts)
+        cid=create_case("پرونده نتیجه بازبینی")["case_id"]
+        fact=add_case_fact(cid,"ابلاغ انجام شده است.")
+        a=add_case_evidence(cid,"official_record","گزارش ابلاغ")
+        b=add_case_evidence(cid,"document","اظهارنامه مخاطب")
+        link_fact_evidence(fact["fact_id"],a["evidence_id"],"supports")
+        link_fact_evidence(fact["fact_id"],b["evidence_id"],"contradicts")
+        review_case_evidence_conflict(cid,fact["fact_id"],a["evidence_id"],b["evidence_id"],
+                                      "inconclusive","داده کافی برای جمع‌بندی وجود ندارد.",
+                                      "بررسی اصل ابلاغیه","مبنای بررسی")
+        result=assess_case_evidence_conflicts(cid)
+        self.assertEqual(result["pairs"][0]["review_status"],"reviewed")
+        self.assertEqual(result["pairs"][0]["review"]["outcome"],"inconclusive")
+        other=add_case_evidence(cid,"document","سند بدون رابطه")
+        rejected=review_case_evidence_conflict(cid,fact["fact_id"],a["evidence_id"],other["evidence_id"],
+                                               "apparent_conflict","استدلال","بررسی")
+        self.assertEqual(rejected["status"],"evidence_pair_not_recorded_as_support_and_contradiction")
+
 if __name__ == '__main__':
     unittest.main()
