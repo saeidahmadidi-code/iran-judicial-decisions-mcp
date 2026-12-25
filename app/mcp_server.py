@@ -13,7 +13,7 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     add_issue_element,link_fact_to_element,assess_issue_elements,
     assess_case_evidence_conflicts,review_case_evidence_conflict,
     add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,
-    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report)
+    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report,audit_case_analysis_report)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -381,4 +381,10 @@ def get_case_analysis_report_tool(report_id:int)->dict:
 def review_case_analysis_report_tool(report_id:int,status:str,review_basis:str)->dict:
     """ثبت بازبینی انسانی گزارش به وضعیت reviewed یا final؛ گزارش stale قابل نهایی‌سازی نیست."""
     return review_case_analysis_report(report_id,status,review_basis)
+
+
+@mcp.tool()
+def audit_case_analysis_report_tool(report_id:int)->dict:
+    """کنترل کیفیت پیش از اتکا: خلأهای اثباتی، قواعد احرازنشده و ایرادهای باز را علامت‌گذاری می‌کند."""
+    return audit_case_analysis_report(report_id)
 
