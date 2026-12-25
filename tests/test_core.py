@@ -195,6 +195,10 @@ class CoreTests(unittest.TestCase):
                          [('ماده','10'),('تبصره','2')])
         self.assertEqual(c.execute("SELECT COUNT(*) FROM decisions_fts WHERE decisions_fts MATCH '10'").fetchone()[0],1)
         c.close()
+        from app.mcp_server import find_decisions_by_reference
+        found=find_decisions_by_reference('۱۰')
+        self.assertEqual(len(found['results']),1)
+        self.assertEqual(found['results'][0]['decision_number'],'')
 
     def test_source_host_allowlist(self):
         from app.ingest import ingest_url
