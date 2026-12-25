@@ -8,7 +8,7 @@ from .legal_conflicts import (assess_conflict_candidates, record_conflict_review
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
-    add_case_issue,record_burden_assessment,get_case_dossier)
+    add_case_issue,record_burden_assessment,get_case_dossier,\n    add_issue_element,link_fact_to_element,assess_issue_elements)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -210,6 +210,24 @@ def list_decision_relationships_tool(decision_id: int, direction: str = "both") 
 def get_decision_authority_assessment_tool(decision_id: int) -> dict:
     """دریافت آخرین ارزیابی جاری و تاریخچه ممیزی اثر الزام‌آور رأی."""
     return get_decision_authority_assessment(decision_id)
+
+@mcp.tool()
+def add_issue_element_tool(issue_id: int, element_text: str, element_kind: str = "constituent",
+                           legal_basis: str = "", assessment_status: str = "unassessed",
+                           review_basis: str = "") -> dict:
+    """ثبت رکن یا جزء خواسته/دفاع؛ ارزیابی تحقق فقط با مبنای حقوقی و بازبینی مستند."""
+    return add_issue_element(issue_id,element_text,element_kind,legal_basis,assessment_status,review_basis)
+
+@mcp.tool()
+def link_fact_to_issue_element_tool(element_id: int, fact_id: int, relation: str,
+                                    explanation: str = "") -> dict:
+    """اتصال واقعه به رکن خواسته یا دفاع با رابطه مؤید، معارض، زمینه‌ای یا خنثی."""
+    return link_fact_to_element(element_id,fact_id,relation,explanation)
+
+@mcp.tool()
+def assess_issue_elements_tool(issue_id: int) -> dict:
+    """نمایش نقشه ارکان حقوقی در برابر وقایع و ادله ثبت‌شده؛ بدون اعلام خودکار تحقق قانونی."""
+    return assess_issue_elements(issue_id)
 
 @mcp.tool()
 def create_case_tool(title: str, jurisdiction: str = "", procedural_stage: str = "unknown",
