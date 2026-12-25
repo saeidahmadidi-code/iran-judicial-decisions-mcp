@@ -395,10 +395,10 @@ if __name__ == "__main__":
 def link_case_issue_authority_tool(issue_id:int,authority_kind:str,relation:str,
                                    relevance_basis:str,legal_basis:str,
                                    assessment_status:str="candidate",provision_id:int=0,
-                                   decision_id:int=0,as_of:str="")->dict:
+                                   decision_id:int=0,as_of:str="",review_basis:str="")->dict:
     """اتصال مسئله پرونده به ماده قانونی نسخه‌دار یا رأی قضایی؛ بدون استنتاج خودکار قانون حاکم یا اثر الزام‌آور."""
     return link_issue_authority(issue_id,authority_kind,relation,relevance_basis,legal_basis,
-        assessment_status,provision_id or None,decision_id or None,as_of)
+        assessment_status,provision_id or None,decision_id or None,as_of,review_basis)
 
 @mcp.tool()
 def list_case_issue_authorities_tool(issue_id:int)->dict:
