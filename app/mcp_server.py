@@ -8,6 +8,7 @@ from .legal_amendments import (record_amendment_event, review_amendment_event,
 from .legal_conflicts import (assess_conflict_candidates, record_conflict_review, get_conflict_review)
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
+from .case_authorities import link_issue_authority, list_issue_authorities
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
@@ -388,3 +389,18 @@ if __name__ == "__main__":
     else:
         mcp.run(transport="stdio")
 
+
+
+@mcp.tool()
+def link_case_issue_authority_tool(issue_id:int,authority_kind:str,relation:str,
+                                   relevance_basis:str,legal_basis:str,
+                                   assessment_status:str="candidate",provision_id:int=0,
+                                   decision_id:int=0,as_of:str="")->dict:
+    """اتصال مسئله پرونده به ماده قانونی نسخه‌دار یا رأی قضایی؛ بدون استنتاج خودکار قانون حاکم یا اثر الزام‌آور."""
+    return link_issue_authority(issue_id,authority_kind,relation,relevance_basis,legal_basis,
+        assessment_status,provision_id or None,decision_id or None,as_of)
+
+@mcp.tool()
+def list_case_issue_authorities_tool(issue_id:int)->dict:
+    """نمایش مواد و آرای پیوندخورده با مسئله و تشخیص stale بودن منبع یا بازبینی."""
+    return list_issue_authorities(issue_id)
