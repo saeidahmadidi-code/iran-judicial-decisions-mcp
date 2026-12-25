@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from .config import USER_AGENT,REQUEST_TIMEOUT,ALLOWED_SOURCE_HOSTS
 from .db import connect
 from .legal_text import extract_legal_references
+from .legal_catalog import resolve_law_title
 
 def clean(s): return re.sub(r"\s+"," ",s or "").strip()
 
@@ -46,6 +47,8 @@ def parse_decision(html,url):
  legal_citations="",keywords="",full_text=full,content_hash=hashlib.sha256(full.encode()).hexdigest(),
  retrieved_at=datetime.now(timezone.utc).isoformat())
  refs=extract_legal_references(full)
+ for ref in refs:
+  ref.update(resolve_law_title(ref.get("law_name", "")))
  rec["legal_citations"]="؛ ".join(x["citation_text"] for x in refs)
  rec["legal_references"]=refs
  fingerprint_fields={k:rec.get(k,"") for k in ("title","decision_number","case_number","decision_date","authority","branch","subject","group_name","decision_type","content_hash")}
@@ -69,8 +72,8 @@ def save(rec):
  decision_id=row["id"]
  c.execute("DELETE FROM decision_references WHERE decision_id=?",(decision_id,))
  for ref in rec.get("legal_references",[]):
-  c.execute("INSERT OR IGNORE INTO decision_references (decision_id,reference_type,reference_number,reference_suffix,law_name,citation_text,context) VALUES(?,?,?,?,?,?,?)",
-   (decision_id,ref["reference_type"],ref["reference_number"],ref["reference_suffix"],ref["law_name"],ref["citation_text"],ref["context"]))
+  c.execute("INSERT OR IGNORE INTO decision_references (decision_id,reference_type,reference_number,reference_suffix,law_name,canonical_law_title,law_match_status,law_match_method,law_source_status,law_catalog_version,citation_text,context) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+   (decision_id,ref["reference_type"],ref["reference_number"],ref["reference_suffix"],ref["law_name"],ref["canonical_law_title"],ref["law_match_status"],ref["law_match_method"],ref["law_source_status"],ref["law_catalog_version"],ref["citation_text"],ref["context"]))
  c.commit()
  c.close(); return decision_id
 
