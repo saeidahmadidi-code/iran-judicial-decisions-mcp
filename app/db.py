@@ -179,6 +179,77 @@ CREATE INDEX IF NOT EXISTS idx_decision_relationship_citing
  ON decision_relationships(citing_decision_id,reviewed_at,id);
 CREATE INDEX IF NOT EXISTS idx_decision_relationship_cited
  ON decision_relationships(cited_decision_id,reviewed_at,id);
+
+CREATE TABLE IF NOT EXISTS case_records (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ jurisdiction TEXT NOT NULL DEFAULT '',
+ procedural_stage TEXT NOT NULL DEFAULT 'unknown',
+ objective TEXT NOT NULL DEFAULT '',
+ confidentiality_note TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS case_facts (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ case_id INTEGER NOT NULL REFERENCES case_records(id) ON DELETE CASCADE,
+ statement TEXT NOT NULL,
+ fact_status TEXT NOT NULL DEFAULT 'alleged',
+ source_type TEXT NOT NULL DEFAULT 'party_assertion',
+ event_date TEXT,
+ date_original TEXT NOT NULL DEFAULT '',
+ date_calendar TEXT NOT NULL DEFAULT 'unknown',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(fact_status IN ('established','admitted','disputed','alleged','inferred','unknown')),
+ CHECK(source_type IN ('party_assertion','admission','document','testimony','expert_opinion','official_record','court_finding','other'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_facts_case ON case_facts(case_id,id);
+CREATE TABLE IF NOT EXISTS case_evidence (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ case_id INTEGER NOT NULL REFERENCES case_records(id) ON DELETE CASCADE,
+ evidence_type TEXT NOT NULL DEFAULT 'other',
+ description TEXT NOT NULL,
+ source_reference TEXT NOT NULL DEFAULT '',
+ authenticity_status TEXT NOT NULL DEFAULT 'unverified',
+ evidentiary_note TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(authenticity_status IN ('verified','unverified','disputed','rejected'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_evidence_case ON case_evidence(case_id,id);
+CREATE TABLE IF NOT EXISTS fact_evidence_links (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ fact_id INTEGER NOT NULL REFERENCES case_facts(id) ON DELETE CASCADE,
+ evidence_id INTEGER NOT NULL REFERENCES case_evidence(id) ON DELETE CASCADE,
+ relation TEXT NOT NULL,
+ explanation TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(fact_id,evidence_id,relation),
+ CHECK(relation IN ('supports','contradicts','contextual','neutral'))
+);
+CREATE TABLE IF NOT EXISTS case_issues (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ case_id INTEGER NOT NULL REFERENCES case_records(id) ON DELETE CASCADE,
+ issue TEXT NOT NULL,
+ legal_question TEXT NOT NULL,
+ governing_rule_status TEXT NOT NULL DEFAULT 'unresolved',
+ legal_basis TEXT NOT NULL DEFAULT '',
+ unresolved_points TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(governing_rule_status IN ('verified','candidate','conflicted','unresolved'))
+);
+CREATE TABLE IF NOT EXISTS case_burden_assessments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ case_id INTEGER NOT NULL REFERENCES case_records(id) ON DELETE CASCADE,
+ issue_id INTEGER REFERENCES case_issues(id) ON DELETE SET NULL,
+ responsible_party TEXT NOT NULL,
+ burden_description TEXT NOT NULL,
+ legal_basis TEXT NOT NULL,
+ evidentiary_gap TEXT NOT NULL DEFAULT '',
+ assessment_status TEXT NOT NULL DEFAULT 'provisional',
+ review_basis TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(assessment_status IN ('provisional','reviewed','unresolved'))
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
