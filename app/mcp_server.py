@@ -7,6 +7,8 @@ from .legal_amendments import (record_amendment_event, review_amendment_event,
 from .legal_conflicts import (assess_conflict_candidates, record_conflict_review, get_conflict_review)
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
+from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
+    add_case_issue,record_burden_assessment,get_case_dossier)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -208,6 +210,55 @@ def list_decision_relationships_tool(decision_id: int, direction: str = "both") 
 def get_decision_authority_assessment_tool(decision_id: int) -> dict:
     """دریافت آخرین ارزیابی جاری و تاریخچه ممیزی اثر الزام‌آور رأی."""
     return get_decision_authority_assessment(decision_id)
+
+@mcp.tool()
+def create_case_tool(title: str, jurisdiction: str = "", procedural_stage: str = "unknown",
+                     objective: str = "", confidentiality_note: str = "") -> dict:
+    """ایجاد پرونده تحلیلی؛ اطلاعات هویتی غیرضروری وارد نکنید."""
+    return create_case(title,jurisdiction,procedural_stage,objective,confidentiality_note)
+
+@mcp.tool()
+def add_case_fact_tool(case_id: int, statement: str, fact_status: str = "alleged",
+                       source_type: str = "party_assertion", event_date: str = "",
+                       calendar: str = "jalali") -> dict:
+    """ثبت واقعه با تفکیک ادعا، اقرار، اختلاف، استنباط و امر احراز‌شده."""
+    return add_case_fact(case_id,statement,fact_status,source_type,event_date,calendar)
+
+@mcp.tool()
+def add_case_evidence_tool(case_id: int, evidence_type: str, description: str,
+                           source_reference: str = "", authenticity_status: str = "unverified",
+                           evidentiary_note: str = "") -> dict:
+    """ثبت دلیل و منشأ آن؛ اصالت دلیل از دلالت آن بر واقعه مستقل است."""
+    return add_case_evidence(case_id,evidence_type,description,source_reference,
+                             authenticity_status,evidentiary_note)
+
+@mcp.tool()
+def link_fact_evidence_tool(fact_id: int, evidence_id: int, relation: str,
+                            explanation: str = "") -> dict:
+    """اتصال دلیل به واقعه با تعیین دلالت موافق، مخالف یا زمینه‌ای."""
+    return link_fact_evidence(fact_id,evidence_id,relation,explanation)
+
+@mcp.tool()
+def add_case_issue_tool(case_id: int, issue: str, legal_question: str,
+                        governing_rule_status: str = "unresolved",
+                        legal_basis: str = "", unresolved_points: str = "") -> dict:
+    """ثبت مسئله حقوقی و وضعیت احراز قاعده حاکم."""
+    return add_case_issue(case_id,issue,legal_question,governing_rule_status,legal_basis,unresolved_points)
+
+@mcp.tool()
+def record_case_burden_assessment_tool(case_id: int, responsible_party: str,
+                                       burden_description: str, legal_basis: str,
+                                       issue_id: int = 0, evidentiary_gap: str = "",
+                                       assessment_status: str = "provisional",
+                                       review_basis: str = "") -> dict:
+    """ثبت تحلیل بار اثبات و خلأ ادله؛ مبنای قانونی و در بازبینی نهایی مبنای بررسی الزامی است."""
+    return record_burden_assessment(case_id,responsible_party,burden_description,legal_basis,
+        issue_id or None,evidentiary_gap,assessment_status,review_basis)
+
+@mcp.tool()
+def get_case_dossier_tool(case_id: int) -> dict:
+    """بازیابی پرونده همراه وقایع، ادله مرتبط، مسائل و ارزیابی‌های بار اثبات."""
+    return get_case_dossier(case_id)
 
 @mcp.tool()
 def get_decision(decision_id: int) -> dict:
