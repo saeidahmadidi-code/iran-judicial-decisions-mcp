@@ -47,6 +47,8 @@ def _source_refs(packet):
             for item in value:
                 if isinstance(item,dict) and item.get("id") is not None:
                     refs.add(f"{prefix}:{item['id']}")
+                elif isinstance(item,dict) and item.get("provision_id") is not None and prefix=="provision":
+                    refs.add(f"{prefix}:{item['provision_id']}")
                 elif isinstance(item,dict) and item.get("decision_id") is not None and prefix=="authority_link":
                     refs.add(f"{prefix}:{item['decision_id']}")
     for key,collection in (("authorities_by_issue","items"),("precedent_comparisons_by_argument","items")):
