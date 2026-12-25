@@ -99,6 +99,8 @@ def connect():
  CREATE INDEX IF NOT EXISTS idx_authenticity ON decisions(authenticity_status);
  CREATE INDEX IF NOT EXISTS idx_legal_status ON decisions(legal_status);
  CREATE INDEX IF NOT EXISTS idx_binding_effect ON decisions(binding_effect);
+ CREATE INDEX IF NOT EXISTS idx_reference_canonical_law
+   ON decision_references(canonical_law_title,law_match_status,reference_number);
  """)
  c.commit()
  return c
