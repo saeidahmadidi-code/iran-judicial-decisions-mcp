@@ -181,6 +181,15 @@ class CoreTests(unittest.TestCase):
                          [('ماده','10'),('تبصره','2')])
         self.assertIn('قانون مدنی',refs[0]['law_name'])
         self.assertIn('قانون آیین دادرسی مدنی',refs[1]['law_name'])
+        from app.legal_catalog import resolve_law_title
+        resolved=resolve_law_title(refs[0]['law_name'])
+        self.assertEqual(resolved['canonical_law_title'],'قانون مدنی')
+        self.assertEqual(resolved['law_match_status'],'matched_catalog')
+        self.assertEqual(resolved['law_source_status'],'not_verified')
+        alias=resolve_law_title('قانون آیین دادرسی مدنی')
+        self.assertEqual(alias['canonical_law_title'],'قانون آیین دادرسی دادگاه‌های عمومی و انقلاب در امور مدنی')
+        unknown=resolve_law_title('قانون فرضی نمونه')
+        self.assertEqual(unknown['law_match_status'],'unresolved')
 
     def test_ingestion_persists_structured_references_and_search_index(self):
         from app.db import connect
@@ -193,12 +202,43 @@ class CoreTests(unittest.TestCase):
         rows=c.execute('SELECT reference_type,reference_number,law_name FROM decision_references WHERE decision_id=? ORDER BY id',(rid,)).fetchall()
         self.assertEqual([(x['reference_type'],x['reference_number']) for x in rows],
                          [('ماده','10'),('تبصره','2')])
+        self.assertEqual(rows[0]['canonical_law_title'],'قانون مدنی')
+        self.assertEqual(rows[0]['law_match_status'],'matched_catalog')
+        self.assertEqual(rows[0]['law_source_status'],'not_verified')
         self.assertEqual(c.execute("SELECT COUNT(*) FROM decisions_fts WHERE decisions_fts MATCH '10'").fetchone()[0],1)
         c.close()
         from app.mcp_server import find_decisions_by_reference
         found=find_decisions_by_reference('۱۰')
         self.assertEqual(len(found['results']),1)
         self.assertEqual(found['results'][0]['decision_number'],'')
+        by_law=find_decisions_by_reference('۱۰',law_title='قانون مدنی')
+        self.assertEqual(len(by_law['results']),1)
+        self.assertEqual(by_law['results'][0]['canonical_law_title'],'قانون مدنی')
+        unresolved=find_decisions_by_reference('۱۰',law_title='قانون ناشناخته')
+        self.assertIn('error',unresolved)
+
+
+    def test_existing_reference_table_gets_additive_migration(self):
+        from app.db import connect
+        c=sqlite3.connect(self.tmp)
+        c.execute("""CREATE TABLE decision_references (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, decision_id INTEGER NOT NULL,
+            reference_type TEXT NOT NULL, reference_number TEXT NOT NULL,
+            reference_suffix TEXT NOT NULL DEFAULT '', law_name TEXT NOT NULL DEFAULT '',
+            citation_text TEXT NOT NULL, context TEXT NOT NULL DEFAULT '',
+            UNIQUE(decision_id,reference_type,reference_number,reference_suffix,law_name))""")
+        c.execute("""INSERT INTO decision_references
+            (decision_id,reference_type,reference_number,law_name,citation_text)
+            VALUES(1,'ماده','10','قانون مدنی','ماده 10 قانون مدنی')""")
+        c.commit()
+        c.close()
+        c=connect()
+        columns={x['name'] for x in c.execute('PRAGMA table_info(decision_references)')}
+        self.assertTrue({'canonical_law_title','law_match_status','law_match_method',
+                         'law_source_status','law_catalog_version'}.issubset(columns))
+        old=c.execute('SELECT law_match_status,law_source_status FROM decision_references').fetchone()
+        self.assertEqual(tuple(old),('unresolved','not_verified'))
+        c.close()
 
     def test_source_host_allowlist(self):
         from app.ingest import ingest_url
