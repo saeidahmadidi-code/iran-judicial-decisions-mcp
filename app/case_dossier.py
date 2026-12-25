@@ -461,6 +461,21 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
                              JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY r.id""")
     issue_authorities=rows("""SELECT l.* FROM case_issue_authorities l
         JOIN case_issues i ON i.id=l.issue_id WHERE i.case_id=? ORDER BY l.id""")
+    linked_decisions=rows("""SELECT d.* FROM decisions d
+        WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
+          JOIN case_issues i ON i.id=l.issue_id
+          WHERE i.case_id=? AND l.authority_kind='decision' AND l.decision_id=d.id)
+        ORDER BY d.id""")
+    linked_provisions=rows("""SELECT p.id AS provision_id,p.version_id,p.provision_type,
+          p.provision_number,p.provision_text,p.text_fingerprint AS provision_fingerprint,
+          v.version_label,v.valid_from,v.valid_to,v.effective_from,v.published_at,v.repealed_at,
+          v.text_fingerprint AS version_fingerprint,v.authenticity_status,
+          v.temporal_evidence_status,v.source_verified_at,v.source_url
+        FROM legal_provisions p JOIN legal_instrument_versions v ON v.id=p.version_id
+        WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
+          JOIN case_issues i ON i.id=l.issue_id
+          WHERE i.case_id=? AND l.authority_kind='provision' AND l.provision_id=p.id)
+        ORDER BY p.id""")
     decision_authority_reviews=rows("""SELECT r.* FROM decision_authority_reviews r
         WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
           JOIN case_issues i ON i.id=l.issue_id
@@ -481,6 +496,8 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
              "evidence_conflict_reviews":conflict_reviews,"arguments":arguments,
              "argument_links":argument_links,"argument_reviews":argument_reviews,
              "issue_authorities":issue_authorities,
+             "linked_decisions":linked_decisions,
+             "linked_provisions":linked_provisions,
              "decision_authority_reviews":decision_authority_reviews,
              "decision_relationships":decision_relationships,
              "argument_precedent_assessments":argument_precedent_assessments}
