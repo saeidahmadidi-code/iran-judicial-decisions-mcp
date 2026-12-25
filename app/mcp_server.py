@@ -1,6 +1,7 @@
 import os
 from mcp.server.fastmcp import FastMCP
 from .db import connect
+from .legal_dates import normalize_legal_date
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -114,10 +115,16 @@ def get_legal_provision_tool(instrument_id: int, provision_number: str,
 
 
 @mcp.tool()
-def resolve_applicable_law_tool(instrument_id: int, as_of: str) -> dict:
-    """تعیین نسخه قابل اعمال در تاریخ واقعه، مشروط به احراز منبع و زمان‌مندی."""
-    return resolve_applicable_law(instrument_id, as_of)
-
+def resolve_applicable_law_tool(instrument_id: int, as_of: str, calendar: str = "jalali") -> dict:
+    """Resolve applicable law using an explicit calendar; defaults to Jalali."""
+    try:
+        normalized = normalize_legal_date(as_of, calendar)
+    except (ValueError, RuntimeError) as exc:
+        return {"status": "invalid_as_of_date", "detail": str(exc),
+                "source_date_original": as_of, "source_calendar": calendar}
+    result = resolve_applicable_law(instrument_id, normalized["normalized_gregorian"])
+    result["date_normalization"] = normalized
+    return result
 
 @mcp.tool()
 def get_decision(decision_id: int) -> dict:
