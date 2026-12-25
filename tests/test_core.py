@@ -1128,6 +1128,74 @@ class CoreTests(unittest.TestCase):
         self.assertNotEqual(packet["input_fingerprint"],current["input_fingerprint"])
         self.assertTrue(get_case_analysis_report(report["report_id"])["report"]["stale"])
 
+    def test_two_pass_analysis_workflow_creates_draft_with_source_traceability(self):
+        from app.case_dossier import create_case,add_case_fact,add_case_issue
+        from app.two_pass_analysis import (start_two_pass_analysis,submit_primary_analysis,
+            submit_adversarial_review,complete_two_pass_analysis,get_two_pass_session)
+        cid=create_case("پرونده تحلیل دوگذر")["case_id"]
+        fact=add_case_fact(cid,"خوانده دریافت وجه را انکار کرده است.","disputed")
+        issue=add_case_issue(cid,"اثبات پرداخت","آیا پرداخت با ادله موجود ثابت است؟")
+        started=start_two_pass_analysis(cid,issue["issue_id"])
+        self.assertEqual(started["status"],"two_pass_session_started")
+        self.assertIn(f"fact:{fact['fact_id']}",started["source_reference_manifest"])
+        self.assertIn(f"issue:{issue['issue_id']}",started["source_reference_manifest"])
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        payload["facts"]=[{"status":"candidate","proposition":"پرداخت محل اختلاف است.",
+                           "source_refs":[f"fact:{fact['fact_id']}"]}]
+        primary=submit_primary_analysis(started["session_id"],payload)
+        self.assertEqual(primary["status"],"primary_analysis_saved")
+        review=submit_adversarial_review(started["session_id"],{"summary":"بازبینی مستقل",
+            "findings":[{"severity":"material","challenge":"دلیل مثبت پرداخت باید بررسی شود.",
+                         "source_refs":[f"fact:{fact['fact_id']}"],"primary_item_ref":"facts:0",
+                         "required_action":"بررسی اسناد پرداخت"}]})
+        self.assertEqual(review["status"],"adversarial_review_saved")
+        completed=complete_two_pass_analysis(started["session_id"],payload,
+            [{"finding_id":"F1","disposition":"addressed","reasoning":"خلأ در missing_evidence درج شد."}])
+        self.assertEqual(completed["status"],"two_pass_analysis_completed")
+        self.assertEqual(completed["report_status"],"draft")
+        session=get_two_pass_session(started["session_id"])["session"]
+        self.assertEqual(session["effective_status"],"report_created")
+        self.assertEqual(session["report_id"],completed["report_id"])
+
+    def test_two_pass_analysis_rejects_unregistered_source_references(self):
+        from app.case_dossier import create_case
+        from app.two_pass_analysis import start_two_pass_analysis,submit_primary_analysis
+        cid=create_case("پرونده ارجاع نامعتبر")["case_id"]
+        started=start_two_pass_analysis(cid)
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        payload["facts"]=[{"status":"candidate","proposition":"گزاره بدون منبع معتبر",
+                           "source_refs":["decision:999999"]}]
+        result=submit_primary_analysis(started["session_id"],payload)
+        self.assertEqual(result["status"],"unknown_source_reference")
+
+    def test_two_pass_analysis_stops_when_source_packet_becomes_stale(self):
+        from app.case_dossier import create_case,add_case_fact
+        from app.two_pass_analysis import start_two_pass_analysis,submit_primary_analysis
+        cid=create_case("پرونده stale جلسه")["case_id"]
+        started=start_two_pass_analysis(cid)
+        add_case_fact(cid,"واقعه جدید پس از شروع تحلیل")
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        result=submit_primary_analysis(started["session_id"],payload)
+        self.assertEqual(result["status"],"stale_session_restart_required")
+
+    def test_two_pass_analysis_blocks_unresolved_blocker(self):
+        from app.case_dossier import create_case
+        from app.two_pass_analysis import (start_two_pass_analysis,submit_primary_analysis,
+            submit_adversarial_review,complete_two_pass_analysis)
+        cid=create_case("پرونده مانع اساسی")["case_id"]
+        started=start_two_pass_analysis(cid)
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        submit_primary_analysis(started["session_id"],payload)
+        submit_adversarial_review(started["session_id"],{"findings":[
+            {"severity":"blocker","challenge":"قاعده حاکم احراز نشده است.","source_refs":[]} ]})
+        result=complete_two_pass_analysis(started["session_id"],payload,
+            [{"finding_id":"F1","disposition":"unresolved","reasoning":"نیازمند احراز متن قانون است."}])
+        self.assertEqual(result["status"],"unresolved_blocker_prevents_report_creation")
+
     def test_case_analysis_context_is_structured_and_does_not_decide_the_case(self):
         from app.case_dossier import (create_case,add_case_fact,add_case_issue,
             build_case_analysis_context)
