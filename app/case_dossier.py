@@ -472,7 +472,7 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
           v.text_fingerprint AS version_fingerprint,v.authenticity_status,
           v.temporal_evidence_status,v.source_verified_at,v.source_url,
           i.canonical_title,i.instrument_type,i.issuer,i.approval_number,
-          i.adopted_date,i.published_date,i.effective_date,i.status AS instrument_status
+          i.adopted_date,i.published_date,i.effective_date,i.current_status AS instrument_status
         FROM legal_provisions p JOIN legal_instrument_versions v ON v.id=p.version_id
         JOIN legal_instruments i ON i.id=v.instrument_id
         WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
