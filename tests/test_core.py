@@ -508,5 +508,18 @@ class CoreTests(unittest.TestCase):
             official_effect_source="http://example.gov/source")
         self.assertEqual(result["status"],"invalid_official_effect_source")
 
+    def test_authority_effect_requires_exact_binding_scope_mapping(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.decision_authority import record_decision_authority_review
+        rec=parse_decision("<html><body><main>متن رأی برای آزمون قلمرو اثر حقوقی.</main></body></html>",
+                           "https://ara.jri.ac.ir/Judge/Text/885")
+        decision_id=save(rec)
+        result=record_decision_authority_review(
+            decision_id,"ordinary_branch","case_specific","general",
+            "مبنای قانونی","بررسی قلمرو رأی")
+        self.assertEqual(result["status"],"inconsistent_binding_scope")
+        self.assertEqual(result["expected_scope"],"case_parties")
+
 if __name__ == '__main__':
     unittest.main()
