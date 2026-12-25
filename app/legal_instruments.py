@@ -111,7 +111,7 @@ def resolve_applicable_law(instrument_id: int, as_of: str) -> dict:
             start = r["effective_from"] or r["valid_from"]
             if (r["authenticity_status"] == "verified"
                     and r["temporal_evidence_status"] == "verified"
-                    and r["source_verified_at"] and start and start <= as_of
+                    and r["source_verified_at"] and r["source_url"] and start and start <= as_of
                     and (r["valid_to"] is None or r["valid_to"] >= as_of)):
                 eligible.append(r)
         base = {"instrument_id": instrument_id, "canonical_title": instrument["canonical_title"],
