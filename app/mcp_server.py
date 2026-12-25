@@ -1,6 +1,8 @@
 import os
 from mcp.server.fastmcp import FastMCP
-from .db import connect\nfrom .legal_instruments import (search_legal_instruments, get_legal_instrument,\n                                get_legal_provision, resolve_applicable_law)
+from .db import connect
+from .legal_instruments import (search_legal_instruments, get_legal_instrument,
+                                get_legal_provision, resolve_applicable_law)
 
 mcp = FastMCP(
     "Iran Judicial Decisions",
