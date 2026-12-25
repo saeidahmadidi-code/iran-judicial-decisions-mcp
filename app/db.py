@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS decisions (
  binding_effect TEXT NOT NULL DEFAULT 'unknown',
  legal_basis TEXT NOT NULL DEFAULT '',
  verified_at TEXT,
+ reviewed_fingerprint TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_number ON decisions(decision_number);
@@ -49,6 +50,7 @@ MIGRATIONS = {
  "binding_effect": "TEXT NOT NULL DEFAULT 'unknown'",
  "legal_basis": "TEXT NOT NULL DEFAULT ''",
  "verified_at": "TEXT",
+ "reviewed_fingerprint": "TEXT",
 }
 
 def connect():
