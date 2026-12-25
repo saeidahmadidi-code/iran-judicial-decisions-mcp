@@ -50,6 +50,7 @@ def save(rec):
  c=connect(); keys=list(rec)
  protected={"source_url","verification_status","authenticity_status","legal_status","binding_effect","legal_basis","verified_at","reviewed_fingerprint"}
  assignments=[f"{k}=excluded.{k}" for k in keys if k not in protected and k!="source_fingerprint"]
+ assignments.append("verification_status=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.verification_status ELSE 'unverified' END")
  for col,default in (("authenticity_status","unverified"),("legal_status","unknown"),("binding_effect","unknown"),("legal_basis",""),("verified_at","NULL")):
   assignments.append(f"{col}=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.{col} ELSE '{default}' END" if default!="NULL" else f"{col}=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.{col} ELSE NULL END")
  assignments.append("reviewed_fingerprint=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.reviewed_fingerprint ELSE NULL END")
