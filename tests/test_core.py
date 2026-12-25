@@ -521,5 +521,63 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(result["status"],"inconsistent_binding_scope")
         self.assertEqual(result["expected_scope"],"case_parties")
 
+    def test_decision_relationship_requires_review_evidence_and_tracks_direction(self):
+        from app.ingest import parse_decision, save
+        from app.decision_relationships import record_decision_relationship, list_decision_relationships
+        cited=save(parse_decision("<html><body><main>رأی قدیمی که در رأی بعدی مورد استناد قرار می‌گیرد.</main></body></html>",
+                                  "https://ara.jri.ac.ir/Judge/Text/890"))
+        citing=save(parse_decision("<html><body><main>رأی لاحق که رأی پیشین را در استدلال خود اعمال می‌کند.</main></body></html>",
+                                   "https://ara.jri.ac.ir/Judge/Text/891"))
+        result=record_decision_relationship(
+            citing,cited,"applied","عبارت صریح رأی درباره اعمال رأی سابق",
+            "مبنای قانونی استناد","بررسی متن کامل هر دو رأی")
+        self.assertEqual(result["status"],"relationship_recorded")
+        listed=list_decision_relationships(cited,"cited")
+        self.assertEqual(listed["count"],1)
+        self.assertEqual(listed["relationships"][0]["citing_decision_id"],citing)
+        self.assertTrue(listed["relationships"][0]["current_for_both_sources"])
+
+    def test_verified_decision_relationship_requires_both_authentic_sources(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.decision_relationships import record_decision_relationship
+        cited=save(parse_decision("<html><body><main>رأی مستند الف برای آزمون رابطه.</main></body></html>",
+                                  "https://ara.jri.ac.ir/Judge/Text/892"))
+        citing=save(parse_decision("<html><body><main>رأی مستند ب برای آزمون رابطه.</main></body></html>",
+                                   "https://ara.jri.ac.ir/Judge/Text/893"))
+        args=(citing,cited,"followed","نقل و پیروی صریح","مبنای قانونی","بررسی مستند")
+        blocked=record_decision_relationship(*args,assessment_status="verified",
+                                             official_source_url="https://example.gov/decision")
+        self.assertEqual(blocked["status"],"both_decisions_must_be_authenticity_verified")
+        db=connect()
+        db.execute("UPDATE decisions SET authenticity_status='verified' WHERE id IN (?,?)",(citing,cited))
+        db.commit(); db.close()
+        accepted=record_decision_relationship(*args,assessment_status="verified",
+                                              official_source_url="https://example.gov/decision")
+        self.assertEqual(accepted["status"],"relationship_recorded")
+
+    def test_decision_relationship_becomes_stale_if_either_source_changes(self):
+        from app.ingest import parse_decision, save
+        from app.decision_relationships import record_decision_relationship, list_decision_relationships
+        cited_url="https://ara.jri.ac.ir/Judge/Text/894"
+        citing_url="https://ara.jri.ac.ir/Judge/Text/895"
+        cited=save(parse_decision("<html><body><main>متن رأی مستند برای رابطه.</main></body></html>",cited_url))
+        citing=save(parse_decision("<html><body><main>متن رأی لاحق برای رابطه مستند.</main></body></html>",citing_url))
+        record_decision_relationship(citing,cited,"distinguished","تمایز موضوعی اعلام‌شده",
+                                     "مبنای قانونی","بررسی رأی لاحق")
+        save(parse_decision("<html><body><main>متن اصلاح‌شده رأی مستند که fingerprint آن تغییر می‌کند.</main></body></html>",cited_url))
+        listed=list_decision_relationships(citing)
+        self.assertFalse(listed["relationships"][0]["current_for_both_sources"])
+
+    def test_decision_relationship_rejects_self_reference_and_missing_excerpt(self):
+        from app.ingest import parse_decision, save
+        from app.decision_relationships import record_decision_relationship
+        decision_id=save(parse_decision("<html><body><main>رأی نمونه برای کنترل رابطه.</main></body></html>",
+                                        "https://ara.jri.ac.ir/Judge/Text/896"))
+        self.assertEqual(record_decision_relationship(decision_id,decision_id,"applied","نقل","مبنا","بررسی")["status"],
+                         "self_reference_not_allowed")
+        self.assertEqual(record_decision_relationship(decision_id,decision_id+1,"applied","","مبنا","بررسی")["status"],
+                         "self_reference_not_allowed")
+
 if __name__ == '__main__':
     unittest.main()
