@@ -1,5 +1,4 @@
 import os, tempfile, unittest
-from urllib.parse import urlparse
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
@@ -9,6 +8,7 @@ class CoreTests(unittest.TestCase):
     def tearDown(self):
         for p in (self.tmp, self.tmp+'-wal', self.tmp+'-shm'):
             if os.path.exists(p): os.remove(p)
+        os.environ.pop('DATABASE_PATH', None)
 
     def test_classification(self):
         from app.ingest import classify
@@ -31,7 +31,31 @@ class CoreTests(unittest.TestCase):
         c=connect()
         self.assertEqual(c.execute('SELECT COUNT(*) FROM decisions').fetchone()[0],1)
         self.assertEqual(c.execute("SELECT COUNT(*) FROM decisions_fts WHERE decisions_fts MATCH 'آزمایشی'").fetchone()[0],1)
+        row=c.execute("SELECT authenticity_status,legal_status,binding_effect FROM decisions WHERE id=?",(rid,)).fetchone()
+        self.assertEqual(tuple(row),('unverified','unknown','unknown'))
         c.close()
+
+    def test_resync_preserves_manual_legal_review(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        html='<html><body><main>متن رأی آزمایشی دارای محتوای کافی برای ذخیره و بررسی.</main></body></html>'
+        rec=parse_decision(html,'https://ara.jri.ac.ir/Judge/Text/124')
+        rid=save(rec)
+        c=connect()
+        c.execute("UPDATE decisions SET authenticity_status='verified',legal_status='valid',binding_effect='persuasive',legal_basis='مبنای نمونه' WHERE id=?",(rid,))
+        c.commit()
+        c.close()
+        rec['full_text'] += ' نسخه به‌روزشده'
+        save(rec)
+        c=connect()
+        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis FROM decisions WHERE id=?",(rid,)).fetchone()
+        self.assertEqual(tuple(row),('verified','valid','persuasive','مبنای نمونه'))
+        c.close()
+
+    def test_parse_rejects_non_official_host(self):
+        from app.ingest import parse_decision
+        with self.assertRaises(ValueError):
+            parse_decision('<p>sample</p>','https://evil.example/Judge/Text/1')
 
     def test_source_host_allowlist(self):
         from app.ingest import ingest_url
