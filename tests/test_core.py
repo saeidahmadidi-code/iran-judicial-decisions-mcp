@@ -869,6 +869,33 @@ class CoreTests(unittest.TestCase):
         result=audit_case_analysis_report(created["report_id"])
         self.assertEqual(result["status"],"stale_report")
 
+
+    def test_case_analysis_rest_endpoints_create_fetch_audit_and_review_report(self):
+        from fastapi.testclient import TestClient
+        from app.main import app,require_ingest_key
+        app.dependency_overrides[require_ingest_key]=lambda: None
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        try:
+            with TestClient(app) as client:
+                created_case=client.post("/cases",json={"title":"پرونده API تحلیل"})
+                self.assertEqual(created_case.status_code,200)
+                cid=created_case.json()["case_id"]
+                context=client.get(f"/cases/{cid}/analysis-context")
+                self.assertEqual(context.status_code,200)
+                created=client.post(f"/cases/{cid}/analysis-reports",json={"report_payload":payload})
+                self.assertEqual(created.status_code,200)
+                rid=created.json()["report_id"]
+                fetched=client.get(f"/cases/analysis-reports/{rid}")
+                self.assertEqual(fetched.status_code,200)
+                audit=client.get(f"/cases/analysis-reports/{rid}/quality-audit")
+                self.assertEqual(audit.status_code,200)
+                reviewed=client.post(f"/cases/analysis-reports/{rid}/review",
+                                     json={"status":"reviewed","review_basis":"بازبینی آزمایشی"})
+                self.assertEqual(reviewed.status_code,200)
+        finally:
+            app.dependency_overrides.clear()
+
 if __name__ == '__main__':
     unittest.main()
 
