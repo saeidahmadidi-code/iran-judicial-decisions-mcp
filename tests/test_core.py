@@ -190,6 +190,9 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(alias['canonical_law_title'],'قانون آیین دادرسی دادگاه‌های عمومی و انقلاب در امور مدنی')
         unknown=resolve_law_title('قانون فرضی نمونه')
         self.assertEqual(unknown['law_match_status'],'unresolved')
+        multi=extract_legal_references('مطابق مواد ۱۰ و ۱۱ قانون مدنی عمل می‌شود.')
+        self.assertEqual([(x['reference_type'],x['reference_number']) for x in multi],
+                         [('مواد','10'),('مواد','11')])
 
     def test_ingestion_persists_structured_references_and_search_index(self):
         from app.db import connect
@@ -216,6 +219,12 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(by_law['results'][0]['canonical_law_title'],'قانون مدنی')
         unresolved=find_decisions_by_reference('۱۰',law_title='قانون ناشناخته')
         self.assertIn('error',unresolved)
+        plural=parse_decision('<html><body><main>مطابق مواد ۱۰ و ۱۱ قانون مدنی، این رأی صادر شد.</main></body></html>',
+                              'https://ara.jri.ac.ir/Judge/Text/128')
+        save(plural)
+        plural_found=find_decisions_by_reference('۱۱',reference_type='ماده',law_title='قانون مدنی')
+        self.assertEqual(len(plural_found['results']),1)
+        self.assertEqual(plural_found['results'][0]['reference_type'],'مواد')
 
 
     def test_existing_reference_table_gets_additive_migration(self):
