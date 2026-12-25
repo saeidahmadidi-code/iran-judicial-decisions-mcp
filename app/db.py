@@ -250,6 +250,31 @@ CREATE TABLE IF NOT EXISTS case_burden_assessments (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  CHECK(assessment_status IN ('provisional','reviewed','unresolved'))
 );
+
+CREATE TABLE IF NOT EXISTS case_issue_elements (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ issue_id INTEGER NOT NULL REFERENCES case_issues(id) ON DELETE CASCADE,
+ element_text TEXT NOT NULL,
+ element_kind TEXT NOT NULL DEFAULT 'constituent',
+ legal_basis TEXT NOT NULL DEFAULT '',
+ assessment_status TEXT NOT NULL DEFAULT 'unassessed',
+ review_basis TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(element_kind IN ('constituent','procedural','defense','exception','remedy','other')),
+ CHECK(assessment_status IN ('unassessed','provisionally_met','provisionally_unmet','disputed','reviewed_met','reviewed_unmet','unresolved'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_issue_elements_issue ON case_issue_elements(issue_id,id);
+CREATE TABLE IF NOT EXISTS fact_element_links (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ element_id INTEGER NOT NULL REFERENCES case_issue_elements(id) ON DELETE CASCADE,
+ fact_id INTEGER NOT NULL REFERENCES case_facts(id) ON DELETE CASCADE,
+ relation TEXT NOT NULL,
+ explanation TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(element_id,fact_id,relation),
+ CHECK(relation IN ('supports','contradicts','contextual','neutral'))
+);
+CREATE INDEX IF NOT EXISTS idx_fact_element_links_element ON fact_element_links(element_id,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
