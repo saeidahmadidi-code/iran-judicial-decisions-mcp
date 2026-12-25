@@ -47,6 +47,8 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 3. ثبت پویا یا روش ثبت client مورد قبول ChatGPT.
 4. صدور JWT access token با امضای RS256 و انتشار JWKS؛ توکن باید پارامتر resource ارسالی از ChatGPT را در aud یا resource منعکس کند.
 5. امکان تعیین audience و scope اختصاصی برای این MCP.
+6. پشتیبانی از issuer identification و بازگرداندن پارامتر iss در پاسخ‌های موفق و خطای authorization؛ در metadata نیز S256 باید اعلام شود.
+7. صدور refresh token و پشتیبانی از offline_access برای حفظ اتصال پس از انقضای access token.
 
 صرف پشتیبانی از ورود با Google یا صدور ID token کافی نیست؛ باید access token قابل اعتبارسنجی برای audience این resource server صادر شود. ID token را نباید به‌جای access token پذیرفت.
 
@@ -55,7 +57,7 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 - اجرای stdio همچنان بدون OAuth است.
 - اجرای Streamable HTTP بدون چهار متغیر اصلی OAuth عمداً با خطا متوقف می‌شود.
 - endpoint باید فقط از طریق HTTPS عمومی منتشر شود.
-- قبل از استفاده واقعی باید جریان ورود ChatGPT، کشف metadata، صدور token، رد token نامعتبر و دسترسی scopeها end-to-end آزمایش شود.
+- پیش از استفاده واقعی باید جریان ورود ChatGPT، کشف metadata، صدور token، رد token نامعتبر و دسترسی scopeها end-to-end آزمایش شود. همچنین discovery باید refresh-token/offline_access را اعلام کند؛ در غیر این صورت پس از انقضای access token ممکن است اتصال نیازمند ورود مجدد شود.
 - کد حاضر Authorization Server را پیاده‌سازی نمی‌کند و به‌تنهایی صفحه ورود یا صدور token ایجاد نمی‌کند؛ انتخاب و پیکربندی IdP مرحله بعدی است.
 - این پیاده‌سازی API پولی مدل زبانی لازم ندارد؛ هزینه احتمالی فقط به سرویس میزبانی یا IdP انتخابی وابسته است.
 
