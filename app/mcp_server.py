@@ -486,6 +486,19 @@ def list_argument_precedents_tool(argument_id:int)->dict:
 if __name__ == "__main__":
     transport = os.getenv("MCP_TRANSPORT", "stdio")
     if transport == "streamable-http":
-        mcp.run(transport="streamable-http", host=os.getenv("MCP_HOST", "0.0.0.0"), port=int(os.getenv("MCP_PORT", "3001")))
+        from .mcp_auth import MCPBearerAuthMiddleware
+        import uvicorn
+
+        token = os.getenv("MCP_API_KEY", "").strip()
+        if len(token) < 32:
+            raise SystemExit(
+                "MCP_API_KEY is required for Streamable HTTP and must contain at least 32 characters."
+            )
+        protected_app = MCPBearerAuthMiddleware(mcp.streamable_http_app(), token)
+        uvicorn.run(
+            protected_app,
+            host=os.getenv("MCP_HOST", "0.0.0.0"),
+            port=int(os.getenv("MCP_PORT", "3001")),
+        )
     else:
         mcp.run(transport="stdio")
