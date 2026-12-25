@@ -10,6 +10,7 @@ from .decision_authority import record_decision_authority_review, get_decision_a
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_authorities import link_issue_authority, list_issue_authorities
 from .precedent_landscape import assess_issue_precedent_landscape
+from .argument_precedents import assess_argument_precedent, list_argument_precedents
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
@@ -405,6 +406,24 @@ def list_case_issue_authorities_tool(issue_id:int)->dict:
 def assess_case_issue_precedent_landscape_tool(issue_id:int)->dict:
     """نمایش آرای مرتبط و سوابق اعمال، تبعیت، تمایز، عدول یا نقض؛ بدون نتیجه‌گیری خودکار درباره اعتبار یا الزام‌آوری."""
     return assess_issue_precedent_landscape(issue_id)
+
+
+@mcp.tool()
+def assess_argument_precedent_tool(argument_id:int,decision_id:int,relation:str,
+    subject_comparison:str="",cause_comparison:str="",legal_issue_comparison:str="",
+    rule_comparison:str="",issuing_body_comparison:str="",temporal_comparison:str="",
+    material_distinctions:str="",holding_summary:str="",application_analysis:str="",
+    assessment_status:str="candidate",review_basis:str="")->dict:
+    """ثبت ماتریس قیاس استدلال با رأی؛ reviewed نیازمند احراز اصالت و ارزیابی جاری مرجع است."""
+    return assess_argument_precedent(argument_id,decision_id,relation,subject_comparison,
+        cause_comparison,legal_issue_comparison,rule_comparison,issuing_body_comparison,
+        temporal_comparison,material_distinctions,holding_summary,application_analysis,
+        assessment_status,review_basis)
+
+@mcp.tool()
+def list_argument_precedents_tool(argument_id:int)->dict:
+    """نمایش ماتریس‌های قیاس رأی برای یک استدلال و تشخیص stale یا نیازمند بازبینی."""
+    return list_argument_precedents(argument_id)
 
 
 if __name__ == "__main__":
