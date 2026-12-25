@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, HttpUrl
 from workers import asgi
 
@@ -139,5 +140,136 @@ async def ingest_html(body: HTMLIn, request: Request, _: None = Depends(require_
     await db.prepare(sql).bind(*[rec[c] for c in cols]).run()
     return {"saved": True, "source_url": url, "decision_type": rec["decision_type"],
             "verification_status": "unverified"}
+
+
+# Stateless MCP Streamable HTTP endpoint. Each JSON-RPC request is answered
+# with application/json; no session state or external MCP package is required.
+MCP_PROTOCOL_VERSION = "2025-03-26"
+
+MCP_TOOLS = [
+    {
+        "name": "search_decisions",
+        "description": "جست‌وجوی آرای ذخیره‌شده با عبارت و فیلتر نوع رأی، مرجع و حوزه. نتایج تأییدنشده را باید پیش از استناد بررسی کرد.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "q": {"type": "string", "description": "عبارت جست‌وجو"},
+                "decision_type": {"type": "string", "description": "نوع رأی"},
+                "authority": {"type": "string", "description": "مرجع صادرکننده"},
+                "group_name": {"type": "string", "description": "حوزه: حقوقی، کیفری یا اداری"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                "offset": {"type": "integer", "minimum": 0}
+            }
+        }
+    },
+    {
+        "name": "get_decision",
+        "description": "دریافت متن کامل و فراداده یک رأی با شناسه داخلی بانک.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"decision_id": {"type": "integer"}},
+            "required": ["decision_id"]
+        }
+    },
+    {
+        "name": "get_stats",
+        "description": "دریافت آمار تعداد و توزیع انواع آرای ذخیره‌شده.",
+        "inputSchema": {"type": "object", "properties": {}}
+    }
+]
+
+@app.post("/mcp")
+async def mcp_endpoint(request: Request):
+    try:
+        message = await request.json()
+    except Exception:
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": None,
+             "error": {"code": -32700, "message": "Parse error"}},
+            status_code=400
+        )
+
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or "method" not in message:
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": message.get("id") if isinstance(message, dict) else None,
+             "error": {"code": -32600, "message": "Invalid Request"}},
+            status_code=400
+        )
+
+    method = message["method"]
+    request_id = message.get("id")
+
+    # JSON-RPC notifications do not receive a response body.
+    if request_id is None and method.startswith("notifications/"):
+        return Response(status_code=202)
+
+    if method == "initialize":
+        result = {
+            "protocolVersion": MCP_PROTOCOL_VERSION,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "iran-judicial-decisions", "version": "0.1.1"}
+        }
+        return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": result})
+
+    if method == "ping":
+        return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": {}})
+
+    if method == "tools/list":
+        return JSONResponse({
+            "jsonrpc": "2.0", "id": request_id,
+            "result": {"tools": MCP_TOOLS}
+        })
+
+    if method == "tools/call":
+        params = message.get("params") or {}
+        name = params.get("name")
+        arguments = params.get("arguments") or {}
+        try:
+            if name == "search_decisions":
+                data = await search_decisions(
+                    request,
+                    q=str(arguments.get("q", "")),
+                    decision_type=str(arguments.get("decision_type", "")),
+                    authority=str(arguments.get("authority", "")),
+                    group_name=str(arguments.get("group_name", "")),
+                    limit=max(1, min(int(arguments.get("limit", 20)), 100)),
+                    offset=max(0, int(arguments.get("offset", 0)))
+                )
+            elif name == "get_decision":
+                data = await get_decision(int(arguments["decision_id"]), request)
+            elif name == "get_stats":
+                data = await stats(request)
+            else:
+                return JSONResponse({
+                    "jsonrpc": "2.0", "id": request_id,
+                    "error": {"code": -32602, "message": "Unknown tool"}
+                })
+            import json
+            return JSONResponse({
+                "jsonrpc": "2.0", "id": request_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, default=str)}],
+                    "isError": False
+                }
+            })
+        except HTTPException as exc:
+            detail = str(exc.detail)
+            return JSONResponse({
+                "jsonrpc": "2.0", "id": request_id,
+                "result": {"content": [{"type": "text", "text": detail}], "isError": True}
+            })
+        except Exception as exc:
+            return JSONResponse({
+                "jsonrpc": "2.0", "id": request_id,
+                "result": {
+                    "content": [{"type": "text", "text": "خطا در اجرای ابزار؛ ورودی و اتصال پایگاه داده را بررسی کنید."}],
+                    "isError": True
+                }
+            })
+
+    return JSONResponse({
+        "jsonrpc": "2.0", "id": request_id,
+        "error": {"code": -32601, "message": "Method not found"}
+    })
 
 Default = asgi.entrypoint(app)
