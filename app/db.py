@@ -124,6 +124,17 @@ CREATE TABLE IF NOT EXISTS legal_amendment_events (
 );
 CREATE INDEX IF NOT EXISTS idx_legal_amendment_timeline
  ON legal_amendment_events(instrument_id,effective_date,id);
+CREATE TABLE IF NOT EXISTS legal_conflict_assessments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ version_a_id INTEGER NOT NULL REFERENCES legal_instrument_versions(id),
+ version_b_id INTEGER NOT NULL REFERENCES legal_instrument_versions(id),
+ outcome TEXT NOT NULL,
+ legal_basis TEXT NOT NULL,
+ reasoning TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(outcome IN ('a_preferred','b_preferred','cumulative','harmonized','no_conflict','unresolved'))
+);
+CREATE INDEX IF NOT EXISTS idx_conflict_versions ON legal_conflict_assessments(version_a_id,version_b_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
