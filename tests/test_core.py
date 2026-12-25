@@ -1321,7 +1321,7 @@ class CoreTests(unittest.TestCase):
         token=jwt.encode({"iss":"https://tenant.example.auth0.com/",
             "aud":"https://mcp.example/mcp","exp":int(time.time())+600,
             "sub":"auth0|user-1","client_id":"chatgpt-cimd-client",
-            "permissions":["mcp:access"]},private_key,algorithm="RS256",headers={"kid":"auth0-key"})
+            "scope":"openid profile","permissions":["mcp:access"]},private_key,algorithm="RS256",headers={"kid":"auth0-key"})
         result=asyncio.run(verifier.verify_token(token))
         self.assertIsNotNone(result)
         self.assertEqual(result.scopes,["mcp:access"])
