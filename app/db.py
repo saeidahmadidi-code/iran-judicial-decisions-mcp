@@ -275,6 +275,23 @@ CREATE TABLE IF NOT EXISTS fact_element_links (
  CHECK(relation IN ('supports','contradicts','contextual','neutral'))
 );
 CREATE INDEX IF NOT EXISTS idx_fact_element_links_element ON fact_element_links(element_id,id);
+
+CREATE TABLE IF NOT EXISTS case_evidence_conflict_reviews (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ case_id INTEGER NOT NULL REFERENCES case_records(id) ON DELETE CASCADE,
+ fact_id INTEGER NOT NULL REFERENCES case_facts(id) ON DELETE CASCADE,
+ evidence_a_id INTEGER NOT NULL REFERENCES case_evidence(id) ON DELETE CASCADE,
+ evidence_b_id INTEGER NOT NULL REFERENCES case_evidence(id) ON DELETE CASCADE,
+ outcome TEXT NOT NULL,
+ reasoning TEXT NOT NULL,
+ legal_or_evidentiary_basis TEXT NOT NULL DEFAULT '',
+ review_basis TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(evidence_a_id < evidence_b_id),
+ CHECK(outcome IN ('apparent_conflict','reconciled','corroborating','inconclusive','irrelevant'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_evidence_conflict_reviews_case
+ ON case_evidence_conflict_reviews(case_id,fact_id,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
