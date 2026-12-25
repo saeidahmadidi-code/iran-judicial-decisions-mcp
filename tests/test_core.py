@@ -827,6 +827,9 @@ class CoreTests(unittest.TestCase):
         payload["facts"]=[{"proposition":"واقعه ادعایی","status":"candidate"}]
         missing_refs=create_case_analysis_report(cid,payload)
         self.assertEqual(missing_refs["status"],"report_item_source_refs_required")
+        payload["facts"]=[{"proposition":"واقعه ادعایی","status":"candidate","source_refs":[]}]
+        empty_refs=create_case_analysis_report(cid,payload)
+        self.assertEqual(empty_refs["status"],"report_item_source_refs_required")
         payload["facts"]=[{"proposition":"واقعه ادعایی","status":"candidate","source_refs":["سند شماره ۱"]}]
         saved=create_case_analysis_report(cid,payload)
         self.assertEqual(saved["status"],"analysis_report_created")
