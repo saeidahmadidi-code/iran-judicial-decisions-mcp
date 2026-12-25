@@ -172,6 +172,30 @@ class CoreTests(unittest.TestCase):
                 ingest_url('https://ara.jri.ac.ir/Judge/Text/126')
         self.assertFalse(mocked.call_args.kwargs['allow_redirects'])
 
+
+    def test_persian_normalization_and_legal_reference_extraction(self):
+        from app.legal_text import normalize_persian, extract_legal_references
+        self.assertEqual(normalize_persian('ماده ۱۰ قانون مدني و كليات'), 'ماده 10 قانون مدنی و کلیات')
+        refs=extract_legal_references('به موجب ماده ۱۰ قانون مدنی. همچنین تبصره ۲ قانون آیین دادرسی مدنی.')
+        self.assertEqual([(x['reference_type'],x['reference_number']) for x in refs],
+                         [('ماده','10'),('تبصره','2')])
+        self.assertIn('قانون مدنی',refs[0]['law_name'])
+        self.assertIn('قانون آیین دادرسی مدنی',refs[1]['law_name'])
+
+    def test_ingestion_persists_structured_references_and_search_index(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        html='<html><body><main>به موجب ماده ۱۰ قانون مدنی، رأی حاضر صادر می‌شود. تبصره ۲ قانون آیین دادرسی مدنی نیز مورد توجه است.</main></body></html>'
+        rec=parse_decision(html,'https://ara.jri.ac.ir/Judge/Text/127')
+        self.assertIn('ماده 10',rec['legal_citations'])
+        rid=save(rec)
+        c=connect()
+        rows=c.execute('SELECT reference_type,reference_number,law_name FROM decision_references WHERE decision_id=? ORDER BY id',(rid,)).fetchall()
+        self.assertEqual([(x['reference_type'],x['reference_number']) for x in rows],
+                         [('ماده','10'),('تبصره','2')])
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM decisions_fts WHERE decisions_fts MATCH '10'").fetchone()[0],1)
+        c.close()
+
     def test_source_host_allowlist(self):
         from app.ingest import ingest_url
         with self.assertRaises(ValueError):
