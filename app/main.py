@@ -17,6 +17,8 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     assess_case_evidence_conflicts,review_case_evidence_conflict,
     add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,
     build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report,audit_case_analysis_report)
+from .two_pass_analysis import (start_two_pass_analysis,submit_primary_analysis,
+    submit_adversarial_review,complete_two_pass_analysis,get_two_pass_session)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -182,6 +184,20 @@ class CaseAnalysisReportIn(BaseModel):
 class CaseAnalysisReportReviewIn(BaseModel):
  status:Literal["reviewed","final"]
  review_basis:str
+
+class CaseAnalysisSessionStartIn(BaseModel):
+ issue_id:int|None=None
+ instructions:str=""
+
+class CasePrimaryAnalysisIn(BaseModel):
+ analysis_payload:dict
+
+class CaseAdversarialReviewIn(BaseModel):
+ review_payload:dict
+
+class CaseAnalysisCompletionIn(BaseModel):
+ revised_payload:dict
+ review_responses:list
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -426,6 +442,40 @@ def get_case_analysis_context_api(case_id:int,_=Depends(require_ingest_key)):
 def get_case_strategy_packet_api(case_id:int,_=Depends(require_ingest_key)):
  result=build_case_analysis_context(case_id)
  if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ return result
+
+@app.post("/cases/{case_id}/analysis-sessions")
+def start_two_pass_analysis_api(case_id:int,body:CaseAnalysisSessionStartIn,_=Depends(require_ingest_key)):
+ result=start_two_pass_analysis(case_id,body.issue_id,body.instructions)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ if result.get("status")!="two_pass_session_started": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/analysis-sessions/{session_id}/primary")
+def submit_primary_analysis_api(session_id:int,body:CasePrimaryAnalysisIn,_=Depends(require_ingest_key)):
+ result=submit_primary_analysis(session_id,body.analysis_payload)
+ if result.get("status")=="analysis_session_not_found": raise HTTPException(404,"جلسه تحلیل یافت نشد")
+ if result.get("status")!="primary_analysis_saved": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/analysis-sessions/{session_id}/adversarial-review")
+def submit_adversarial_review_api(session_id:int,body:CaseAdversarialReviewIn,_=Depends(require_ingest_key)):
+ result=submit_adversarial_review(session_id,body.review_payload)
+ if result.get("status")=="analysis_session_not_found": raise HTTPException(404,"جلسه تحلیل یافت نشد")
+ if result.get("status")!="adversarial_review_saved": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/analysis-sessions/{session_id}/complete")
+def complete_two_pass_analysis_api(session_id:int,body:CaseAnalysisCompletionIn,_=Depends(require_ingest_key)):
+ result=complete_two_pass_analysis(session_id,body.revised_payload,body.review_responses)
+ if result.get("status")=="analysis_session_not_found": raise HTTPException(404,"جلسه تحلیل یافت نشد")
+ if result.get("status")!="two_pass_analysis_completed": raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/analysis-sessions/{session_id}")
+def get_two_pass_session_api(session_id:int,_=Depends(require_ingest_key)):
+ result=get_two_pass_session(session_id)
+ if result.get("status")=="analysis_session_not_found": raise HTTPException(404,"جلسه تحلیل یافت نشد")
  return result
 
 @app.post("/cases/{case_id}/analysis-reports")
