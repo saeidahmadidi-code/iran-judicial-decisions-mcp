@@ -9,6 +9,7 @@ from .legal_conflicts import (assess_conflict_candidates, record_conflict_review
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_authorities import link_issue_authority, list_issue_authorities
+from .precedent_landscape import assess_issue_precedent_landscape
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
@@ -398,6 +399,12 @@ def link_case_issue_authority_tool(issue_id:int,authority_kind:str,relation:str,
 def list_case_issue_authorities_tool(issue_id:int)->dict:
     """نمایش مواد و آرای پیوندخورده با مسئله و تشخیص stale بودن منبع یا بازبینی."""
     return list_issue_authorities(issue_id)
+
+
+@mcp.tool()
+def assess_case_issue_precedent_landscape_tool(issue_id:int)->dict:
+    """نمایش آرای مرتبط و سوابق اعمال، تبعیت، تمایز، عدول یا نقض؛ بدون نتیجه‌گیری خودکار درباره اعتبار یا الزام‌آوری."""
+    return assess_issue_precedent_landscape(issue_id)
 
 
 if __name__ == "__main__":
