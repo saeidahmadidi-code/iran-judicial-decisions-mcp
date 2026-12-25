@@ -38,19 +38,25 @@ def extract_legal_references(text):
         else:
             law = ""
         kind = match.group("kind")
-        number = re.sub(r"\s+", "", match.group("number"))
+        number_expression = match.group("number")
+        number_parts = [re.sub(r"\s+", "", part)
+                        for part in re.split(r"\s*(?:و|،)\s*", number_expression)]
         suffix = match.group("suffix") or ""
-        citation = f"{kind} {number} {suffix}".strip()
-        key = (kind, number, suffix, normalize_persian(law))
-        if key in seen:
-            continue
-        seen.add(key)
-        refs.append({
-            "reference_type": kind,
-            "reference_number": number,
-            "reference_suffix": suffix,
-            "law_name": law,
-            "citation_text": citation + (f" {law}" if law else ""),
-            "context": source[max(0, match.start()-80):min(len(source), match.end()+120)].strip(),
-        })
+        context = source[max(0, match.start()-80):min(len(source), match.end()+120)].strip()
+        for number in number_parts:
+            if not number.isdigit():
+                continue
+            citation = f"{kind} {number} {suffix}".strip()
+            key = (kind, number, suffix, normalize_persian(law))
+            if key in seen:
+                continue
+            seen.add(key)
+            refs.append({
+                "reference_type": kind,
+                "reference_number": number,
+                "reference_suffix": suffix,
+                "law_name": law,
+                "citation_text": citation + (f" {law}" if law else ""),
+                "context": context,
+            })
     return refs
