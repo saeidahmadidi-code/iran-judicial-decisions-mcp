@@ -21,7 +21,7 @@ def parse_decision(html,url):
  parsed=urlparse(url)
  if (parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS
      or parsed.port not in (None, 443) or parsed.username or parsed.password
-     or not re.fullmatch(r"/Judge/(?:Text|PrintText)/\\d+", parsed.path)):
+     or not re.fullmatch(r"/Judge/(?:Text|PrintText)/\d+", parsed.path)):
   raise ValueError("فقط نشانی HTTPS رأی با شناسه عددی در مسیر عمومی سامانه ara.jri.ac.ir مجاز است.")
  soup=BeautifulSoup(html,"html.parser")
  for x in soup(["script","style","noscript"]): x.decompose()
@@ -68,7 +68,7 @@ def ingest_url(url):
  parsed=urlparse(url)
  if (parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS
      or parsed.port not in (None, 443) or parsed.username or parsed.password
-     or not re.fullmatch(r"/Judge/(?:Text|PrintText)/\\d+", parsed.path)):
+     or not re.fullmatch(r"/Judge/(?:Text|PrintText)/\d+", parsed.path)):
   raise ValueError("فقط نشانی HTTPS رأی با شناسه عددی در مسیر عمومی سامانه ara.jri.ac.ir مجاز است.")
  r=requests.get(url,headers={"User-Agent":USER_AGENT},timeout=REQUEST_TIMEOUT,allow_redirects=False)
  if 300 <= r.status_code < 400:
