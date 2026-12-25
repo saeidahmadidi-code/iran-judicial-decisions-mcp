@@ -1077,6 +1077,14 @@ class CoreTests(unittest.TestCase):
         approved=assess_argument_precedent(arg["argument_id"],decision,"distinguishes",
                                            assessment_status="reviewed",review_basis="بازبینی کامل",**fields)
         self.assertEqual(approved["status"],"argument_precedent_assessed")
+        c=connect()
+        c.execute("UPDATE decisions SET authenticity_status='unverified' WHERE id=?",(decision,))
+        c.commit(); c.close()
+        authenticity_changed=list_argument_precedents(arg["argument_id"])
+        self.assertEqual(authenticity_changed["items"][0]["effective_status"],"re_review_required")
+        c=connect()
+        c.execute("UPDATE decisions SET authenticity_status='verified' WHERE id=?",(decision,))
+        c.commit(); c.close()
         from app.ingest import parse_decision as parse_again
         save(parse_again("<html><body><main>متن تازه و متفاوت رأی برای تشخیص کهنگی.</main></body></html>",
                          "https://ara.jri.ac.ir/Judge/Text/9302"))
