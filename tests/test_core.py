@@ -755,5 +755,65 @@ class CoreTests(unittest.TestCase):
                                                "apparent_conflict","استدلال","بررسی")
         self.assertEqual(rejected["status"],"evidence_pair_not_recorded_as_support_and_contradiction")
 
+
+    def test_two_sided_argument_map_links_claimant_and_respondent_to_case_material(self):
+        from app.case_dossier import (create_case,add_case_issue,add_case_fact,
+            add_case_evidence,add_issue_element,add_case_argument,link_case_argument,get_case_argument_map)
+        cid=create_case("پرونده استدلال دوطرفه")["case_id"]
+        issue=add_case_issue(cid,"اعتبار قرارداد","آیا قرارداد معتبر است؟")
+        fact=add_case_fact(cid,"امضای قرارداد از سوی خوانده احراز نشده است.","disputed")
+        evidence=add_case_evidence(cid,"expert_opinion","نظریه کارشناسی خط")
+        element=add_issue_element(issue["issue_id"],"انتساب امضا","constituent","مبنای قانونی")
+        claim=add_case_argument(issue["issue_id"],"claimant","legal","قرارداد به امضای خوانده رسیده است.")
+        defense=add_case_argument(issue["issue_id"],"respondent","evidentiary","امضا منتسب به خوانده نیست.")
+        self.assertEqual(claim["status"],"argument_recorded")
+        self.assertEqual(link_case_argument(claim["argument_id"],"supports",fact_id=fact["fact_id"])["status"],"argument_link_recorded")
+        self.assertEqual(link_case_argument(defense["argument_id"],"undermines",element_id=element["element_id"])["status"],"argument_link_recorded")
+        self.assertEqual(link_case_argument(defense["argument_id"],"supports",evidence_id=evidence["evidence_id"])["status"],"argument_link_recorded")
+        result=get_case_argument_map(issue["issue_id"])
+        self.assertEqual(result["argument_count"],2)
+        self.assertEqual(len(result["by_side"]["claimant"]),1)
+        self.assertEqual(len(result["by_side"]["respondent"]),1)
+        self.assertEqual(result["unreviewed_argument_count"],2)
+        self.assertIn("تعیین نتیجه دعوا",result["notice"])
+
+    def test_argument_link_requires_exactly_one_target_and_same_case(self):
+        from app.case_dossier import (create_case,add_case_issue,add_case_fact,add_case_argument,
+            link_case_argument)
+        first=create_case("پرونده اول")["case_id"]
+        second=create_case("پرونده دوم")["case_id"]
+        issue=add_case_issue(first,"خواسته","سؤال")
+        arg=add_case_argument(issue["issue_id"],"claimant","factual","واقعه ادعایی")
+        other_fact=add_case_fact(second,"واقعه پرونده دیگر")
+        self.assertEqual(link_case_argument(arg["argument_id"],"supports")["status"],
+                         "exactly_one_argument_link_target_required")
+        self.assertEqual(link_case_argument(arg["argument_id"],"supports",fact_id=other_fact["fact_id"])["status"],
+                         "cross_case_argument_link_not_allowed")
+
+    def test_adversarial_argument_review_requires_challenge_and_basis_and_is_auditable(self):
+        from app.case_dossier import (create_case,add_case_issue,add_case_argument,
+            review_case_argument,get_case_argument_map)
+        cid=create_case("پرونده بازبینی خصمانه")["case_id"]
+        issue=add_case_issue(cid,"مرور زمان","آیا ایراد وارد است؟")
+        arg=add_case_argument(issue["issue_id"],"respondent","procedural","دعوا مشمول مرور زمان است.")
+        missing=review_case_argument(arg["argument_id"],"adversarial","blocker","",
+                                     "unresolved","")
+        self.assertEqual(missing["status"],"challenge_and_review_basis_required")
+        saved=review_case_argument(arg["argument_id"],"adversarial","material",
+                                   "مبدأ محاسبه مهلت و مقررات حاکم احراز نشده است.",
+                                   "unresolved","بررسی تاریخ ابلاغ و متن قانون حاکم")
+        self.assertEqual(saved["status"],"argument_review_recorded")
+        result=get_case_argument_map(issue["issue_id"])
+        self.assertEqual(result["arguments"][0]["latest_review"]["review_type"],"adversarial")
+        self.assertEqual(result["arguments"][0]["latest_review"]["severity"],"material")
+
+    def test_supported_argument_requires_reasoning_and_legal_basis(self):
+        from app.case_dossier import create_case,add_case_issue,add_case_argument
+        cid=create_case("پرونده استدلال مستند")["case_id"]
+        issue=add_case_issue(cid,"مسئله","پرسش")
+        result=add_case_argument(issue["issue_id"],"claimant","legal","استدلال قطعی",
+                                 status="supported")
+        self.assertEqual(result["status"],"supported_argument_requires_reasoning_and_basis")
+
 if __name__ == '__main__':
     unittest.main()
