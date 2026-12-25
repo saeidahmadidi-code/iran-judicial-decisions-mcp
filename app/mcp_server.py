@@ -4,6 +4,7 @@ from .db import connect
 from .legal_dates import normalize_legal_date
 from .legal_amendments import (record_amendment_event, review_amendment_event,
                                 list_amendment_events, compare_legal_provisions)
+from .legal_conflicts import (assess_conflict_candidates, record_conflict_review, get_conflict_review)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -154,6 +155,22 @@ def list_legal_amendment_events_tool(instrument_id: int, include_unverified: boo
 def compare_legal_provisions_tool(prior_provision_id: int, resulting_provision_id: int) -> dict:
     """مقایسه لفظی دو نسخه از یک ماده و ارائه اختلاف متن؛ نه استنباط خودکار اثر حقوقی."""
     return compare_legal_provisions(prior_provision_id,resulting_provision_id)
+
+@mcp.tool()
+def assess_legal_conflict_tool(version_a_id: int, version_b_id: int) -> dict:
+    """غربالگری تعارض دو نسخه قانونی؛ اصول تقدم را خودکار اعمال یا قانون حاکم را تعیین نمی‌کند."""
+    return assess_conflict_candidates(version_a_id,version_b_id)
+
+@mcp.tool()
+def record_legal_conflict_review_tool(version_a_id: int, version_b_id: int,
+                                      outcome: str, legal_basis: str, reasoning: str) -> dict:
+    """ثبت نتیجه تحلیل حقوقی انسانی با الزام ذکر مبنا و استدلال."""
+    return record_conflict_review(version_a_id,version_b_id,outcome,legal_basis,reasoning)
+
+@mcp.tool()
+def get_legal_conflict_review_tool(assessment_id: int) -> dict:
+    """بازیابی سابقه بازبینی تعارض قوانین."""
+    return get_conflict_review(assessment_id)
 
 @mcp.tool()
 def get_decision(decision_id: int) -> dict:
