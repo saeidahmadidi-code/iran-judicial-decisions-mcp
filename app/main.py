@@ -10,7 +10,7 @@ from .decision_authority import record_decision_authority_review, get_decision_a
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
-    add_issue_element,link_fact_to_element,assess_issue_elements)
+    add_issue_element,link_fact_to_element,assess_issue_elements,\n    assess_case_evidence_conflicts,review_case_evidence_conflict)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -103,6 +103,16 @@ class FactElementLinkIn(BaseModel):
  fact_id:int
  relation:Literal["supports","contradicts","contextual","neutral"]
  explanation:str=""
+
+
+class EvidenceConflictReviewIn(BaseModel):
+ fact_id:int
+ evidence_a_id:int
+ evidence_b_id:int
+ outcome:Literal["apparent_conflict","reconciled","corroborating","inconclusive","irrelevant"]
+ reasoning:str
+ review_basis:str
+ legal_or_evidentiary_basis:str=""
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -289,6 +299,21 @@ def link_case_fact_element_api(element_id:int,body:FactElementLinkIn,_=Depends(r
 def assess_case_issue_elements_api(issue_id:int,_=Depends(require_ingest_key)):
  result=assess_issue_elements(issue_id)
  if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ return result
+
+
+@app.get("/cases/{case_id}/evidence-conflicts")
+def assess_case_evidence_conflicts_api(case_id:int,_=Depends(require_ingest_key)):
+ result=assess_case_evidence_conflicts(case_id)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ return result
+
+@app.post("/cases/{case_id}/evidence-conflict-reviews")
+def review_case_evidence_conflict_api(case_id:int,body:EvidenceConflictReviewIn,_=Depends(require_ingest_key)):
+ result=review_case_evidence_conflict(case_id,body.fact_id,body.evidence_a_id,body.evidence_b_id,
+      body.outcome,body.reasoning,body.review_basis,body.legal_or_evidentiary_basis)
+ if result.get("status") in {"fact_or_evidence_not_found"}: raise HTTPException(404,"واقعه یا دلیل یافت نشد")
+ if result.get("status")!="conflict_review_recorded": raise HTTPException(422,result)
  return result
 
 @app.get("/cases/{case_id}")
