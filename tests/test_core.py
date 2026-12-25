@@ -380,5 +380,16 @@ class CoreTests(unittest.TestCase):
         self.assertIn("متن سابق ماده", "\n".join(result["unified_diff"]))
         self.assertIn("اثر حقوقی",result["notice"])
 
+    def test_temporal_review_requires_effective_date(self):
+        from app.db import connect
+        from app.legal_amendments import record_amendment_event, review_amendment_event
+        db = connect()
+        iid = db.execute("INSERT INTO legal_instruments(canonical_title) VALUES(?)",("قانون بدون تاریخ",)).lastrowid
+        db.commit(); db.close()
+        event = record_amendment_event(iid,"amendment","modified",
+            "https://example.gov/amendment","مرجع نمونه",description="رویداد فاقد تاریخ")
+        result = review_amendment_event(event["event_id"],"verified","verified","بررسی اصل سند")
+        self.assertEqual(result["status"],"effective_date_evidence_required")
+
 if __name__ == '__main__':
     unittest.main()
