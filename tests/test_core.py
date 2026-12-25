@@ -334,5 +334,51 @@ class CoreTests(unittest.TestCase):
                          "effective_from_original", "published_at_original"}.issubset(versions))
         c.close()
 
+    def test_amendment_event_preserves_provenance_and_unverified_default(self):
+        from app.db import connect
+        from app.legal_amendments import record_amendment_event, review_amendment_event, list_amendment_events
+        db = connect()
+        cur = db.execute("INSERT INTO legal_instruments(canonical_title,official_title) VALUES(?,?)",
+                         ("قانون نمونه", "قانون نمونه"))
+        iid = cur.lastrowid
+        db.commit(); db.close()
+        event = record_amendment_event(iid,"amendment","modified",
+            "https://example.gov/law/amendment","مرجع رسمی نمونه","۱۴۰۲/۰۷/۰۱","jalali",
+            description="اصلاح ماده نمونه")
+        self.assertEqual(event["status"],"recorded_unverified")
+        events = list_amendment_events(iid)
+        self.assertEqual(events["count"],1)
+        self.assertEqual(events["events"][0]["authenticity_status"],"unverified")
+        reviewed = review_amendment_event(event["event_id"],"verified","verified","بررسی اصل مصوبه و تاریخ انتشار")
+        self.assertEqual(reviewed["status"],"reviewed")
+        self.assertIsNotNone(reviewed["source_verified_at"])
+        self.assertEqual(list_amendment_events(iid,False)["count"],1)
+
+    def test_amendment_event_requires_provenance_and_valid_instrument(self):
+        from app.legal_amendments import record_amendment_event
+        self.assertEqual(record_amendment_event(999,"amendment","modified","","","")["status"],
+                         "missing_source_provenance")
+
+    def test_provision_comparison_returns_text_diff_not_legal_conclusion(self):
+        from app.db import connect
+        from app.legal_amendments import compare_legal_provisions
+        db = connect()
+        iid = db.execute("INSERT INTO legal_instruments(canonical_title) VALUES(?)",("قانون نمونه",)).lastrowid
+        v1 = db.execute("""INSERT INTO legal_instrument_versions(instrument_id,version_label,full_text)
+                          VALUES(?,?,?)""",(iid,"نسخه نخست","")).lastrowid
+        v2 = db.execute("""INSERT INTO legal_instrument_versions(instrument_id,version_label,full_text)
+                          VALUES(?,?,?)""",(iid,"نسخه اصلاحی","")).lastrowid
+        p1 = db.execute("""INSERT INTO legal_provisions(version_id,provision_type,provision_number,provision_text)
+                          VALUES(?,?,?,?)""",(v1,"ماده","۱","متن سابق ماده")).lastrowid
+        p2 = db.execute("""INSERT INTO legal_provisions(version_id,provision_type,provision_number,provision_text)
+                          VALUES(?,?,?,?)""",(v2,"ماده","۱","متن اصلاح‌شده ماده")).lastrowid
+        db.commit(); db.close()
+        result = compare_legal_provisions(p1,p2)
+        self.assertEqual(result["status"],"compared")
+        self.assertTrue(result["text_changed"])
+        self.assertFalse(result["both_versions_verified"])
+        self.assertIn("متن سابق ماده", "\n".join(result["unified_diff"]))
+        self.assertIn("اثر حقوقی",result["notice"])
+
 if __name__ == '__main__':
     unittest.main()
