@@ -11,7 +11,7 @@ from .decision_relationships import record_decision_relationship, list_decision_
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
-    assess_case_evidence_conflicts,review_case_evidence_conflict)
+    assess_case_evidence_conflicts,review_case_evidence_conflict,\n    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -114,6 +114,30 @@ class EvidenceConflictReviewIn(BaseModel):
  reasoning:str
  review_basis:str
  legal_or_evidentiary_basis:str=""
+
+
+class CaseArgumentIn(BaseModel):
+ side:Literal["claimant","respondent","third_party","court","other"]
+ argument_kind:Literal["legal","factual","procedural","evidentiary","remedial","other"]
+ proposition:str
+ reasoning:str=""
+ legal_basis:str=""
+ status:Literal["candidate","supported","contested","unresolved","withdrawn"]="candidate"
+
+class CaseArgumentLinkIn(BaseModel):
+ relation:Literal["supports","undermines","contextual","neutral"]
+ element_id:int|None=None
+ fact_id:int|None=None
+ evidence_id:int|None=None
+ explanation:str=""
+
+class CaseArgumentReviewIn(BaseModel):
+ review_type:Literal["adversarial","supportive"]
+ severity:Literal["blocker","material","supplemental"]
+ challenge:str
+ disposition:Literal["upheld","revised","withdrawn","unresolved"]
+ review_basis:str
+ response:str=""
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -315,6 +339,36 @@ def review_case_evidence_conflict_api(case_id:int,body:EvidenceConflictReviewIn,
       body.outcome,body.reasoning,body.review_basis,body.legal_or_evidentiary_basis)
  if result.get("status") in {"fact_or_evidence_not_found"}: raise HTTPException(404,"واقعه یا دلیل یافت نشد")
  if result.get("status")!="conflict_review_recorded": raise HTTPException(422,result)
+ return result
+
+
+@app.post("/cases/issues/{issue_id}/arguments")
+def add_case_argument_api(issue_id:int,body:CaseArgumentIn,_=Depends(require_ingest_key)):
+ result=add_case_argument(issue_id,body.side,body.argument_kind,body.proposition,
+                          body.reasoning,body.legal_basis,body.status)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ if result.get("status")!="argument_recorded": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/arguments/{argument_id}/links")
+def link_case_argument_api(argument_id:int,body:CaseArgumentLinkIn,_=Depends(require_ingest_key)):
+ result=link_case_argument(argument_id,body.relation,body.element_id,body.fact_id,body.evidence_id,body.explanation)
+ if result.get("status") in {"argument_not_found","argument_link_target_not_found"}: raise HTTPException(404,result)
+ if result.get("status")!="argument_link_recorded": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/arguments/{argument_id}/reviews")
+def review_case_argument_api(argument_id:int,body:CaseArgumentReviewIn,_=Depends(require_ingest_key)):
+ result=review_case_argument(argument_id,body.review_type,body.severity,body.challenge,
+                             body.disposition,body.review_basis,body.response)
+ if result.get("status")=="argument_not_found": raise HTTPException(404,"استدلال یافت نشد")
+ if result.get("status")!="argument_review_recorded": raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/issues/{issue_id}/argument-map")
+def get_case_argument_map_api(issue_id:int,_=Depends(require_ingest_key)):
+ result=get_case_argument_map(issue_id)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
  return result
 
 @app.get("/cases/{case_id}")
