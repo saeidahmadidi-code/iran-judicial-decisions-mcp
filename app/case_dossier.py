@@ -160,3 +160,81 @@ def get_case_dossier(case_id:int)->dict:
                 "issues":issues,"burden_assessments":burdens,
                 "notice":"وضعیت‌های alleged و inferred به معنی امر اثبات‌شده نیستند؛ verified بودن منبع دلیل نیز به‌تنهایی دلالت آن بر واقعه را قطعی نمی‌کند."}
     finally:c.close()
+
+
+ELEMENT_KINDS={"constituent","procedural","defense","exception","remedy","other"}
+ELEMENT_ASSESSMENTS={"unassessed","provisionally_met","provisionally_unmet","disputed","reviewed_met","reviewed_unmet","unresolved"}
+
+def add_issue_element(issue_id:int,element_text:str,element_kind:str="constituent",
+                      legal_basis:str="",assessment_status:str="unassessed",
+                      review_basis:str="")->dict:
+    if element_kind not in ELEMENT_KINDS:
+        return {"status":"invalid_element_kind","allowed":sorted(ELEMENT_KINDS)}
+    if assessment_status not in ELEMENT_ASSESSMENTS:
+        return {"status":"invalid_element_assessment","allowed":sorted(ELEMENT_ASSESSMENTS)}
+    if not element_text.strip():return {"status":"element_text_required"}
+    if assessment_status in {"reviewed_met","reviewed_unmet"} and not review_basis.strip():
+        return {"status":"review_basis_required"}
+    if assessment_status in {"provisionally_met","provisionally_unmet","reviewed_met","reviewed_unmet"} and not legal_basis.strip():
+        return {"status":"element_assessment_requires_legal_basis"}
+    c=connect()
+    try:
+        issue=c.execute("SELECT case_id FROM case_issues WHERE id=?",(issue_id,)).fetchone()
+        if not issue:return {"status":"issue_not_found","issue_id":issue_id}
+        cur=c.execute("""INSERT INTO case_issue_elements
+            (issue_id,element_text,element_kind,legal_basis,assessment_status,review_basis)
+            VALUES(?,?,?,?,?,?)""",
+            (issue_id,element_text.strip(),element_kind,legal_basis.strip(),assessment_status,review_basis.strip()))
+        c.commit()
+        return {"status":"element_recorded","element_id":cur.lastrowid,"case_id":issue["case_id"]}
+    finally:c.close()
+
+def link_fact_to_element(element_id:int,fact_id:int,relation:str,explanation:str="")->dict:
+    if relation not in EVIDENCE_RELATIONS:
+        return {"status":"invalid_element_fact_relation","allowed":sorted(EVIDENCE_RELATIONS)}
+    c=connect()
+    try:
+        rows=c.execute("""SELECT i.case_id AS issue_case,f.case_id AS fact_case
+            FROM case_issue_elements e JOIN case_issues i ON i.id=e.issue_id
+            JOIN case_facts f ON f.id=? WHERE e.id=?""",(fact_id,element_id)).fetchone()
+        if not rows:return {"status":"element_or_fact_not_found"}
+        if rows["issue_case"]!=rows["fact_case"]:return {"status":"cross_case_element_link_not_allowed"}
+        cur=c.execute("""INSERT OR IGNORE INTO fact_element_links
+            (element_id,fact_id,relation,explanation) VALUES(?,?,?,?)""",
+            (element_id,fact_id,relation,explanation.strip()))
+        c.commit()
+        return {"status":"element_fact_link_recorded","link_id":cur.lastrowid,
+                "element_id":element_id,"fact_id":fact_id,"relation":relation}
+    finally:c.close()
+
+def assess_issue_elements(issue_id:int)->dict:
+    """Return an evidence map only; do not determine legal sufficiency or case outcome."""
+    c=connect()
+    try:
+        issue=c.execute("SELECT * FROM case_issues WHERE id=?",(issue_id,)).fetchone()
+        if not issue:return {"status":"issue_not_found","issue_id":issue_id}
+        elements=[]
+        for row in c.execute("SELECT * FROM case_issue_elements WHERE issue_id=? ORDER BY id",(issue_id,)).fetchall():
+            element=dict(row)
+            links=c.execute("""SELECT f.id AS fact_id,f.statement,f.fact_status,f.source_type,
+                l.relation,l.explanation,
+                (SELECT COUNT(*) FROM fact_evidence_links fel WHERE fel.fact_id=f.id AND fel.relation='supports') AS supporting_evidence_count,
+                (SELECT COUNT(*) FROM fact_evidence_links fel WHERE fel.fact_id=f.id AND fel.relation='contradicts') AS contradicting_evidence_count
+                FROM fact_element_links l JOIN case_facts f ON f.id=l.fact_id
+                WHERE l.element_id=? ORDER BY f.id""",(element["id"],)).fetchall()
+            mapped=[dict(x) for x in links]
+            element["fact_links"]=mapped
+            element["supporting_fact_count"]=sum(1 for x in mapped if x["relation"]=="supports")
+            element["contradicting_fact_count"]=sum(1 for x in mapped if x["relation"]=="contradicts")
+            element["admitted_or_established_support_count"]=sum(
+                1 for x in mapped if x["relation"]=="supports" and x["fact_status"] in {"admitted","established"})
+            element["evidentiary_warning"]=(
+                "این نقشه فقط ارتباط ثبت‌شده میان عنصر و وقایع را نشان می‌دهد؛ کفایت دلیل، بار اثبات و تحقق عنصر باید با قانون حاکم و ارزیابی قضایی مستقل بررسی شود."
+            )
+            elements.append(element)
+        return {"status":"found","issue":dict(issue),"elements":elements,
+                "element_count":len(elements),
+                "unmapped_element_count":sum(1 for x in elements if not x["fact_links"]),
+                "elements_with_contradicting_facts":sum(1 for x in elements if x["contradicting_fact_count"]),
+                "notice":"وجود واقعه مؤید یا دلیل ثبت‌شده به معنی اثبات قضایی عنصر نیست؛ وضعیت‌های reviewed فقط بازبینی انسانی ثبت‌شده را بازتاب می‌دهند."}
+    finally:c.close()
