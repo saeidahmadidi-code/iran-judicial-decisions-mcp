@@ -9,7 +9,8 @@ from .config import API_KEY
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
-    add_case_issue,record_burden_assessment,get_case_dossier,\n    add_issue_element,link_fact_to_element,assess_issue_elements)
+    add_case_issue,record_burden_assessment,get_case_dossier,
+    add_issue_element,link_fact_to_element,assess_issue_elements)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
