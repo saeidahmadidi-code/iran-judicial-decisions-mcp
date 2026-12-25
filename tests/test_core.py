@@ -976,6 +976,50 @@ class CoreTests(unittest.TestCase):
         finally:
             app.dependency_overrides.clear()
 
+
+    def test_precedent_landscape_separates_later_treatment_and_provisional_status(self):
+        from app.case_dossier import create_case,add_case_issue
+        from app.case_authorities import link_issue_authority
+        from app.decision_relationships import record_decision_relationship
+        from app.precedent_landscape import assess_issue_precedent_landscape
+        from app.ingest import parse_decision,save
+        cid=create_case("پرونده نقشه رویه")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله حقوقی","آیا رأی سابق قابل استناد است؟")
+        first=save(parse_decision("<html><body><main>رأی سابق با متن کافی برای ساخت رکورد و آزمون رابطه.</main></body></html>",
+                                  "https://ara.jri.ac.ir/Judge/Text/9101"))
+        later=save(parse_decision("<html><body><main>رأی لاحق با متن کافی برای ساخت رکورد و آزمون رابطه.</main></body></html>",
+                                  "https://ara.jri.ac.ir/Judge/Text/9102"))
+        linked=link_issue_authority(issue["issue_id"],"decision","analogous","ارتباط موضوعی","مبنای بررسی",
+                                    decision_id=first)
+        self.assertEqual(linked["status"],"issue_authority_linked")
+        rel=record_decision_relationship(later,first,"followed","گزیده متن رأی لاحق",
+                                         "مبنای بررسی رابطه","بازبینی آزمایشی","provisional")
+        self.assertEqual(rel["status"],"relationship_recorded")
+        result=assess_issue_precedent_landscape(issue["issue_id"])
+        self.assertEqual(result["candidate_count"],1)
+        candidate=result["candidates"][0]
+        self.assertEqual(candidate["relationships"][0]["signal"],"later_application_or_following")
+        self.assertEqual(candidate["relationships"][0]["assessment_status"],"provisional")
+        self.assertEqual(candidate["verified_relationship_count"],0)
+        self.assertIn("نه تعیین اعتبار نهایی رأی",result["notice"])
+
+    def test_precedent_landscape_marks_candidate_stale_after_decision_text_changes(self):
+        from app.case_dossier import create_case,add_case_issue
+        from app.case_authorities import link_issue_authority
+        from app.precedent_landscape import assess_issue_precedent_landscape
+        from app.ingest import parse_decision,save
+        cid=create_case("پرونده رویه کهنه")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله","پرسش")
+        decision=save(parse_decision("<html><body><main>متن اولیه رأی با محتوای کافی برای آزمون.</main></body></html>",
+                                     "https://ara.jri.ac.ir/Judge/Text/9201"))
+        link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنای بررسی",decision_id=decision)
+        changed=parse_decision("<html><body><main>متن اصلاح‌شده رأی که اثرانگشت آن متفاوت است.</main></body></html>",
+                                "https://ara.jri.ac.ir/Judge/Text/9201")
+        save(changed)
+        result=assess_issue_precedent_landscape(issue["issue_id"])
+        self.assertEqual(result["candidates"][0]["effective_link_status"],"stale")
+
+
 if __name__ == '__main__':
     unittest.main()
 
