@@ -913,6 +913,67 @@ class CoreTests(unittest.TestCase):
         result=audit_case_analysis_report(created["report_id"])
         self.assertIn("evidence_conflict_not_reviewed",{x["code"] for x in result["findings"]})
 
+
+    def test_issue_authority_link_requires_exact_target_and_provenance(self):
+        from app.case_dossier import create_case,add_case_issue
+        from app.case_authorities import link_issue_authority
+        cid=create_case("پرونده پیوند منبع")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله","پرسش")
+        self.assertEqual(link_issue_authority(issue["issue_id"],"provision","direct","ارتباط","مبنا")["status"],
+                         "valid_as_of_date_required")
+        self.assertEqual(link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنا",
+                         provision_id=1,decision_id=1)["status"],"exactly_one_matching_authority_required")
+
+    def test_issue_authority_decision_review_requires_verified_source_and_stale_detection(self):
+        from app.db import connect
+        from app.case_dossier import create_case,add_case_issue
+        from app.case_authorities import link_issue_authority,list_issue_authorities
+        from app.ingest import parse_decision,save
+        cid=create_case("پرونده رأی مرتبط")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله","پرسش")
+        html="<html><body><main>متن رأی نمونه با محتوای کافی برای آزمون پیوند و اثر انگشت.</main></body></html>"
+        decision_id=save(parse_decision(html,"https://ara.jri.ac.ir/Judge/Text/9001"))
+        candidate=link_issue_authority(issue["issue_id"],"decision","analogous","شباهت موضوعی","مبنای بررسی",
+                                       decision_id=decision_id)
+        self.assertEqual(candidate["status"],"issue_authority_linked")
+        self.assertEqual(candidate["source_status"],"unverified")
+        self.assertEqual(list_issue_authorities(issue["issue_id"])["items"][0]["effective_status"],"candidate")
+        changed=parse_decision("<html><body><main>متن جدید و تغییر یافته رأی برای آزمون اثر انگشت.</main></body></html>",
+                               "https://ara.jri.ac.ir/Judge/Text/9001")
+        save(changed)
+        self.assertEqual(list_issue_authorities(issue["issue_id"])["items"][0]["effective_status"],"stale")
+
+    def test_issue_authority_cannot_mark_decision_reviewed_without_verified_authority(self):
+        from app.case_dossier import create_case,add_case_issue
+        from app.case_authorities import link_issue_authority
+        from app.ingest import parse_decision,save
+        cid=create_case("پرونده عدم احراز رأی")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله","پرسش")
+        decision_id=save(parse_decision("<html><body><main>متن رأی آزمایشی با محتوای کافی.</main></body></html>",
+                                        "https://ara.jri.ac.ir/Judge/Text/9002"))
+        result=link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنای حقوقی",
+                                    "reviewed",decision_id=decision_id)
+        self.assertEqual(result["status"],"decision_authenticity_or_effect_not_verified")
+
+    def test_issue_authority_rest_api_round_trip(self):
+        from fastapi.testclient import TestClient
+        from app.main import app,require_ingest_key
+        from app.case_dossier import create_case,add_case_issue
+        app.dependency_overrides[require_ingest_key]=lambda: None
+        try:
+            cid=create_case("پرونده API پیوند")[ "case_id" ]
+            issue=add_case_issue(cid,"مسئله","پرسش")
+            with TestClient(app) as client:
+                body={"authority_kind":"decision","relation":"direct","relevance_basis":"ارتباط",
+                      "legal_basis":"مبنای بررسی","decision_id":99999}
+                response=client.post(f"/cases/issues/{issue['issue_id']}/authorities",json=body)
+                self.assertEqual(response.status_code,404)
+                listed=client.get(f"/cases/issues/{issue['issue_id']}/authorities")
+                self.assertEqual(listed.status_code,200)
+                self.assertEqual(listed.json()["count"],0)
+        finally:
+            app.dependency_overrides.clear()
+
 if __name__ == '__main__':
     unittest.main()
 
