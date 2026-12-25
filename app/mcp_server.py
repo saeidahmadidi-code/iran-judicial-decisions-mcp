@@ -52,28 +52,42 @@ def search_decisions(query: str = "", decision_type: str = "", authority: str = 
 
 @mcp.tool()
 def find_decisions_by_reference(reference_number: str, reference_type: str = "ماده",
-                                limit: int = 20) -> dict:
+                                law_title: str = "", limit: int = 20) -> dict:
     """یافتن آرایی که ارجاع ساختاریافته به شماره ماده، تبصره، بند یا اصل موردنظر دارند؛ استخراج ارجاع به معنی تأیید صحت آن نیست."""
     from .legal_text import normalize_persian
+    from .legal_catalog import resolve_law_title
     number = normalize_persian(reference_number).replace(" ", "")
     allowed = {"ماده", "مواد", "تبصره", "بند", "جزء", "اصل", "اصول"}
     kind = normalize_persian(reference_type)
     if not number.isdigit() or kind not in allowed:
         return {"error": "شماره باید عددی و نوع ارجاع باید یکی از ماده، مواد، تبصره، بند، جزء یا اصل باشد."}
+    law_filter = ""
+    if law_title.strip():
+        resolved = resolve_law_title(law_title)
+        if resolved["law_match_status"] != "matched_catalog":
+            return {"error": "عنوان قانون در فهرست محدود عناوین شناخته‌شده تطبیق قطعی نشد.",
+                    "law_resolution": resolved}
+        law_filter = resolved["canonical_law_title"]
     c = connect()
     try:
-        rows = c.execute(
-            """SELECT d.id,d.title,d.decision_number,d.decision_date,d.authority,
+        sql = """SELECT d.id,d.title,d.decision_number,d.decision_date,d.authority,
                       d.decision_type,d.authenticity_status,d.legal_status,d.binding_effect,
-                      r.reference_type,r.reference_number,r.law_name,r.citation_text,r.context,d.source_url
+                      r.reference_type,r.reference_number,r.law_name,r.canonical_law_title,
+                      r.law_match_status,r.law_match_method,r.law_source_status,
+                      r.citation_text,r.context,d.source_url
                FROM decision_references r JOIN decisions d ON d.id=r.decision_id
-               WHERE r.reference_number=? AND r.reference_type=?
-               ORDER BY COALESCE(d.decision_date,'') DESC,d.id DESC LIMIT ?""",
-            (number, kind, max(1,min(int(limit),50)))
-        ).fetchall()
+               WHERE r.reference_number=? AND r.reference_type=?"""
+        args = [number, kind]
+        if law_filter:
+            sql += " AND r.canonical_law_title=? AND r.law_match_status='matched_catalog'"
+            args.append(law_filter)
+        sql += " ORDER BY COALESCE(d.decision_date,'') DESC,d.id DESC LIMIT ?"
+        args.append(max(1,min(int(limit),50)))
+        rows = c.execute(sql, args).fetchall()
         return {"reference_number": number, "reference_type": kind,
+                "law_title_filter": law_filter,
                 "results": [dict(row) for row in rows],
-                "notice": "ارجاعات استخراج ماشینی‌اند و پیش از استناد باید با متن رأی تطبیق شوند."}
+                "notice": "ارجاعات استخراج ماشینی‌اند؛ تطبیق عنوان فقط با نام‌نگاشت محدود است و متن/اعتبار قانون احراز نشده است."}
     finally:
         c.close()
 
