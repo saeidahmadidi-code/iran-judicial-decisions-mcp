@@ -10,6 +10,7 @@ from .decision_authority import record_decision_authority_review, get_decision_a
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_authorities import link_issue_authority, list_issue_authorities
 from .precedent_landscape import assess_issue_precedent_landscape
+from .argument_precedents import assess_argument_precedent, list_argument_precedents
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
@@ -63,6 +64,22 @@ class CaseIssueAuthorityIn(BaseModel):
  provision_id:int|None=None
  decision_id:int|None=None
  as_of:str=""
+
+
+class ArgumentPrecedentIn(BaseModel):
+ decision_id:int
+ relation:Literal["supports","contradicts","distinguishes","overruled","cited_only","unknown"]
+ subject_comparison:str=""
+ cause_comparison:str=""
+ legal_issue_comparison:str=""
+ rule_comparison:str=""
+ issuing_body_comparison:str=""
+ temporal_comparison:str=""
+ material_distinctions:str=""
+ holding_summary:str=""
+ application_analysis:str=""
+ assessment_status:Literal["candidate","reviewed","rejected"]="candidate"
+ review_basis:str=""
 
 class CaseCreateIn(BaseModel):
  title:str
@@ -488,4 +505,22 @@ def get_case_issue_authorities_api(issue_id:int,_=Depends(require_ingest_key)):
 def get_case_issue_precedent_landscape_api(issue_id:int,_=Depends(require_ingest_key)):
  result=assess_issue_precedent_landscape(issue_id)
  if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ return result
+
+
+@app.post("/cases/arguments/{argument_id}/precedents")
+def assess_argument_precedent_api(argument_id:int,body:ArgumentPrecedentIn,_=Depends(require_ingest_key)):
+ result=assess_argument_precedent(argument_id,body.decision_id,body.relation,
+     body.subject_comparison,body.cause_comparison,body.legal_issue_comparison,
+     body.rule_comparison,body.issuing_body_comparison,body.temporal_comparison,
+     body.material_distinctions,body.holding_summary,body.application_analysis,
+     body.assessment_status,body.review_basis)
+ if result.get("status") in {"argument_not_found","decision_not_found"}: raise HTTPException(404,result)
+ if result.get("status")!="argument_precedent_assessed": raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/arguments/{argument_id}/precedents")
+def list_argument_precedents_api(argument_id:int,_=Depends(require_ingest_key)):
+ result=list_argument_precedents(argument_id)
+ if result.get("status")=="argument_not_found": raise HTTPException(404,result)
  return result
