@@ -135,6 +135,28 @@ CREATE TABLE IF NOT EXISTS legal_conflict_assessments (
  CHECK(outcome IN ('a_preferred','b_preferred','cumulative','harmonized','no_conflict','unresolved'))
 );
 CREATE INDEX IF NOT EXISTS idx_conflict_versions ON legal_conflict_assessments(version_a_id,version_b_id);
+CREATE TABLE IF NOT EXISTS decision_authority_reviews (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ decision_id INTEGER NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+ authority_class TEXT NOT NULL,
+ legal_effect TEXT NOT NULL DEFAULT 'unknown',
+ binding_scope TEXT NOT NULL DEFAULT 'unknown',
+ assessment_status TEXT NOT NULL DEFAULT 'provisional',
+ legal_basis TEXT NOT NULL,
+ review_basis TEXT NOT NULL,
+ official_effect_source TEXT NOT NULL DEFAULT '',
+ effective_from TEXT,
+ effective_to TEXT,
+ decision_fingerprint TEXT NOT NULL,
+ reviewed_at TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(authority_class IN ('supreme_unity','administrative_general_unity','administrative_norm_annulment','administrative_general_other','ordinary_branch','other_or_unknown')),
+ CHECK(legal_effect IN ('generally_binding','binding_on_authorities','case_specific','persuasive','non_binding','unknown')),
+ CHECK(binding_scope IN ('general','administrative_authorities','case_parties','persuasive_only','none','unknown')),
+ CHECK(assessment_status IN ('provisional','verified','rejected'))
+);
+CREATE INDEX IF NOT EXISTS idx_decision_authority_history
+ ON decision_authority_reviews(decision_id,reviewed_at,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
