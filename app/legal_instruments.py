@@ -57,6 +57,12 @@ def get_legal_instrument(instrument_id: int) -> dict:
 
 def get_legal_provision(instrument_id: int, provision_number: str,
                         provision_type: str = "ماده", as_of: str = "") -> dict:
+    if as_of:
+        try:
+            date.fromisoformat(as_of)
+        except (TypeError, ValueError):
+            return {"status": "invalid_as_of_date", "as_of": as_of,
+                    "required_format": "YYYY-MM-DD", "items": [], "count": 0}
     c = connect()
     try:
         sql = """SELECT p.provision_type,p.provision_number,p.provision_suffix,p.provision_text,
@@ -69,7 +75,7 @@ def get_legal_provision(instrument_id: int, provision_number: str,
                  WHERE v.instrument_id=? AND p.provision_number=? AND p.provision_type=?"""
         args = [instrument_id, str(provision_number), provision_type]
         if as_of:
-            sql += " AND v.effective_from<=? AND (v.valid_to IS NULL OR v.valid_to>=?)"
+            sql += " AND COALESCE(v.effective_from,v.valid_from)<=? AND (v.valid_to IS NULL OR v.valid_to>=?)"
             args += [as_of, as_of]
         rows = c.execute(sql + " ORDER BY v.effective_from DESC,v.id DESC", args).fetchall()
         return {"items": [dict(r) for r in rows], "count": len(rows),
