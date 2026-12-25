@@ -5,28 +5,40 @@ from .db import connect
 mcp = FastMCP(
     "Iran Judicial Decisions",
     instructions=(
-        "پایگاه محلی آرای قضایی ایران. در استناد حقوقی، نوع رأی را تفکیک کن: رأی وحدت رویه، رأی هیأت عمومی، رأی ایجاد رویه و رأی عادی. "
-        "رأی عادی الزام‌آور عام نیست. همیشه شماره، تاریخ، مرجع، متن کامل، منبع و وضعیت را بررسی کن؛ داده‌های ناقص را قطعی تلقی نکن."
+        "پایگاه پژوهشی آرای قضایی ایران. سه مفهوم را مستقل نگه دار: اصالت متن رأی (authenticity_status)، "
+        "اعتبار زمانی/حقوقی رأی (legal_status) و اثر الزام‌آوری (binding_effect). "
+        "وضعیت unknown یا unverified به معنی احرازنشده است، نه معتبر. "
+        "رأی عادی را هم‌وزن رأی وحدت رویه یا رأی هیأت عمومی معرفی نکن. "
+        "برای استناد، شماره، تاریخ، مرجع، متن کامل، منبع اولیه و مبنای اثر حقوقی را بررسی کن."
     ),
     stateless_http=True,
     json_response=True,
 )
 
 @mcp.tool()
-def search_decisions(query: str = "", decision_type: str = "", authority: str = "", group_name: str = "", limit: int = 10) -> dict:
-    """جست‌وجوی متن و فراداده آرای ذخیره‌شده؛ نوع رأی و مرجع صدور قابل فیلتر است."""
+def search_decisions(query: str = "", decision_type: str = "", authority: str = "",
+                     group_name: str = "", authenticity_status: str = "",
+                     legal_status: str = "", binding_effect: str = "",
+                     limit: int = 10) -> dict:
+    """جست‌وجوی آرای ذخیره‌شده با فیلتر مستقل اصالت متن، اعتبار حقوقی و اثر الزام‌آوری."""
     c = connect()
     try:
         where, args = [], []
         if query.strip():
-            terms = " AND ".join('"' + x.replace('"', '') + '"' for x in query.split())
+            terms = " AND ".join('"'+x.replace('"', '')+'"' for x in query.split())
             where.append("decisions_fts MATCH ?")
             args.append(terms)
-        for col, val in (("decision_type", decision_type), ("authority", authority), ("group_name", group_name)):
+        for col, val in (
+            ("decision_type", decision_type), ("authority", authority), ("group_name", group_name),
+            ("authenticity_status", authenticity_status), ("legal_status", legal_status),
+            ("binding_effect", binding_effect)
+        ):
             if val:
                 where.append(f"d.{col}=?")
                 args.append(val)
-        sql = "SELECT d.id,d.title,d.decision_number,d.decision_date,d.authority,d.branch,d.subject,d.decision_type,d.verification_status,d.source_url FROM decisions d"
+        sql = ("SELECT d.id,d.title,d.decision_number,d.decision_date,d.authority,d.branch,d.subject,"
+               "d.decision_type,d.verification_status,d.authenticity_status,d.legal_status,"
+               "d.binding_effect,d.legal_basis,d.verified_at,d.source_url FROM decisions d")
         if query.strip():
             sql += " JOIN decisions_fts ON decisions_fts.rowid=d.id"
         if where:
@@ -39,7 +51,7 @@ def search_decisions(query: str = "", decision_type: str = "", authority: str = 
 
 @mcp.tool()
 def get_decision(decision_id: int) -> dict:
-    """دریافت متن کامل و فراداده یک رأی ذخیره‌شده."""
+    """دریافت متن کامل، منبع، اصالت، اعتبار زمانی و اثر حقوقی یک رأی."""
     c = connect()
     try:
         row = c.execute("SELECT * FROM decisions WHERE id=?", (decision_id,)).fetchone()
@@ -49,13 +61,18 @@ def get_decision(decision_id: int) -> dict:
 
 @mcp.tool()
 def get_stats() -> dict:
-    """آمار بانک، دسته‌بندی نوع رأی و آخرین زمان همگام‌سازی."""
+    """آمار بانک به تفکیک نوع رأی، اصالت متن، اعتبار حقوقی و اثر الزام‌آوری."""
     c = connect()
     try:
         total = c.execute("SELECT COUNT(*) FROM decisions").fetchone()[0]
         types = [dict(x) for x in c.execute("SELECT decision_type,COUNT(*) count FROM decisions GROUP BY decision_type")]
-        last = c.execute("SELECT MAX(finished_at) FROM sync_runs WHERE status='success'").fetchone()[0] if c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_runs'").fetchone() else None
-        return {"total": total, "types": types, "last_successful_sync": last}
+        authenticity = [dict(x) for x in c.execute("SELECT authenticity_status,COUNT(*) count FROM decisions GROUP BY authenticity_status")]
+        legal = [dict(x) for x in c.execute("SELECT legal_status,COUNT(*) count FROM decisions GROUP BY legal_status")]
+        binding = [dict(x) for x in c.execute("SELECT binding_effect,COUNT(*) count FROM decisions GROUP BY binding_effect")]
+        has_sync = c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_runs'").fetchone()
+        last = c.execute("SELECT MAX(finished_at) FROM sync_runs WHERE status='success'").fetchone()[0] if has_sync else None
+        return {"total": total, "types": types, "authenticity": authenticity,
+                "legal_status": legal, "binding_effect": binding, "last_successful_sync": last}
     finally:
         c.close()
 
