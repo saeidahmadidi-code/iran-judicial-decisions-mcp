@@ -424,3 +424,141 @@ def get_case_argument_map(issue_id:int)->dict:
                 "unresolved_argument_count":unresolved,"unresolved_blocker_review_count":blockers,
                 "notice":"این نقشه، استدلال‌ها و بازبینی‌های ثبت‌شده را سازمان‌دهی می‌کند؛ تولید استدلال حقوقی، احراز صحت مبانی، سنجش وزن دلیل و تعیین نتیجه دعوا به تحلیل مستند و بازبینی مستقل نیاز دارد."}
     finally:c.close()
+
+
+# C-5: versioned case-analysis context and auditable reports.
+import hashlib
+import json
+
+ANALYSIS_REPORT_SECTIONS = (
+    "facts", "issues", "governing_rules", "evidence", "burdens",
+    "arguments", "counterarguments", "unresolved_issues",
+    "strategic_options", "risks", "missing_evidence",
+)
+
+def _case_analysis_snapshot(c, case_id:int)->dict:
+    case=c.execute("SELECT * FROM case_records WHERE id=?",(case_id,)).fetchone()
+    if not case:
+        return {"status":"case_not_found","case_id":case_id}
+    def rows(sql, params=(case_id,)):
+        return [dict(x) for x in c.execute(sql,params).fetchall()]
+    facts=rows("SELECT * FROM case_facts WHERE case_id=? ORDER BY id")
+    evidence=rows("SELECT * FROM case_evidence WHERE case_id=? ORDER BY id")
+    issues=rows("SELECT * FROM case_issues WHERE case_id=? ORDER BY id")
+    burdens=rows("SELECT * FROM case_burden_assessments WHERE case_id=? ORDER BY id")
+    elements=rows("""SELECT e.* FROM case_issue_elements e JOIN case_issues i ON i.id=e.issue_id
+                     WHERE i.case_id=? ORDER BY e.id""")
+    fact_evidence=rows("""SELECT l.* FROM fact_evidence_links l JOIN case_facts f ON f.id=l.fact_id
+                          WHERE f.case_id=? ORDER BY l.id""")
+    fact_elements=rows("""SELECT l.* FROM fact_element_links l JOIN case_issue_elements e ON e.id=l.element_id
+                          JOIN case_issues i ON i.id=e.issue_id WHERE i.case_id=? ORDER BY l.id""")
+    conflict_reviews=rows("SELECT * FROM case_evidence_conflict_reviews WHERE case_id=? ORDER BY id")
+    arguments=rows("""SELECT a.* FROM case_arguments a JOIN case_issues i ON i.id=a.issue_id
+                      WHERE i.case_id=? ORDER BY a.id""")
+    argument_links=rows("""SELECT l.* FROM case_argument_links l JOIN case_arguments a ON a.id=l.argument_id
+                           JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY l.id""")
+    argument_reviews=rows("""SELECT r.* FROM case_argument_reviews r JOIN case_arguments a ON a.id=r.argument_id
+                             JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY r.id""")
+    payload={"case":dict(case),"facts":facts,"evidence":evidence,"issues":issues,
+             "burden_assessments":burdens,"issue_elements":elements,
+             "fact_evidence_links":fact_evidence,"fact_element_links":fact_elements,
+             "evidence_conflict_reviews":conflict_reviews,"arguments":arguments,
+             "argument_links":argument_links,"argument_reviews":argument_reviews}
+    canonical=json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(",",":"),default=str)
+    fingerprint=hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    coverage={
+        "fact_count":len(facts),"established_or_admitted_fact_count":sum(1 for x in facts if x["fact_status"] in {"established","admitted"}),
+        "alleged_or_inferred_fact_count":sum(1 for x in facts if x["fact_status"] in {"alleged","inferred"}),
+        "evidence_count":len(evidence),"verified_evidence_count":sum(1 for x in evidence if x["authenticity_status"]=="verified"),
+        "issue_count":len(issues),"verified_rule_issue_count":sum(1 for x in issues if x["governing_rule_status"]=="verified"),
+        "unresolved_rule_issue_count":sum(1 for x in issues if x["governing_rule_status"] in {"candidate","conflicted","unresolved"}),
+        "burden_assessment_count":len(burdens),"argument_count":len(arguments),
+        "unreviewed_argument_count":sum(1 for a in arguments if not any(r["argument_id"]==a["id"] for r in argument_reviews)),
+    }
+    return {"status":"found","context":payload,"input_fingerprint":fingerprint,
+            "source_coverage":coverage,
+            "notice":"این خروجی صرفاً زمینه داده‌ای پرونده است؛ هیچ واقعه، قاعده قانونی، وزن دلیل یا نتیجه دعوا را خودکار احراز نمی‌کند."}
+
+def build_case_analysis_context(case_id:int)->dict:
+    c=connect()
+    try:
+        return _case_analysis_snapshot(c,case_id)
+    finally:
+        c.close()
+
+def create_case_analysis_report(case_id:int, report_payload:dict,
+                                report_type:str="full_case_strategy", scope:str="case",
+                                issue_id:int|None=None, analysis_version:str="C-5.1")->dict:
+    if not isinstance(report_payload,dict):
+        return {"status":"report_payload_must_be_object"}
+    missing=[key for key in ANALYSIS_REPORT_SECTIONS if key not in report_payload]
+    if missing:
+        return {"status":"required_report_sections_missing","missing_sections":missing}
+    if any(not isinstance(report_payload[key],list) for key in ANALYSIS_REPORT_SECTIONS):
+        return {"status":"report_sections_must_be_arrays"}
+    if not analysis_version.strip() or not report_type.strip() or not scope.strip():
+        return {"status":"report_metadata_required"}
+    c=connect()
+    try:
+        snapshot=_case_analysis_snapshot(c,case_id)
+        if snapshot.get("status")!="found":
+            return snapshot
+        if issue_id is not None:
+            issue=c.execute("SELECT id FROM case_issues WHERE id=? AND case_id=?",(issue_id,case_id)).fetchone()
+            if not issue:return {"status":"issue_not_in_case"}
+        cur=c.execute("""INSERT INTO case_analysis_reports
+            (case_id,report_type,scope,issue_id,analysis_version,input_fingerprint,
+             report_payload,source_coverage,status)
+            VALUES(?,?,?,?,?,?,?,?, 'draft')""",
+            (case_id,report_type.strip(),scope.strip(),issue_id,analysis_version.strip(),
+             snapshot["input_fingerprint"],json.dumps(report_payload,ensure_ascii=False,sort_keys=True),
+             json.dumps(snapshot["source_coverage"],ensure_ascii=False,sort_keys=True)))
+        c.commit()
+        return {"status":"analysis_report_created","report_id":cur.lastrowid,
+                "report_status":"draft","input_fingerprint":snapshot["input_fingerprint"],
+                "source_coverage":snapshot["source_coverage"],
+                "notice":"گزارش صرفاً پیش‌نویس است؛ ایجاد آن به معنی صحت حقوقی، احراز منابع یا تأیید راهبرد نیست."}
+    finally:
+        c.close()
+
+def get_case_analysis_report(report_id:int)->dict:
+    c=connect()
+    try:
+        row=c.execute("SELECT * FROM case_analysis_reports WHERE id=?",(report_id,)).fetchone()
+        if not row:return {"status":"analysis_report_not_found","report_id":report_id}
+        current=_case_analysis_snapshot(c,row["case_id"])
+        stale=current.get("status")!="found" or current["input_fingerprint"]!=row["input_fingerprint"]
+        result=dict(row)
+        result["report_payload"]=json.loads(result["report_payload"])
+        result["source_coverage"]=json.loads(result["source_coverage"])
+        result["stale"]=stale
+        result["effective_status"]="stale" if stale else result["status"]
+        if stale:
+            result["notice"]="ورودی‌های پرونده پس از تهیه گزارش تغییر کرده‌اند؛ گزارش برای اتکای جاری معتبر نیست و باید دوباره تحلیل و بازبینی شود."
+        else:
+            result["notice"]="وضعیت گزارش فقط ناظر به گردش بازبینی ثبت‌شده است و صحت ماهوی مطالب یا اعتبار منابع را مستقلاً تضمین نمی‌کند."
+        return {"status":"found","report":result}
+    finally:
+        c.close()
+
+def review_case_analysis_report(report_id:int, status:str, review_basis:str)->dict:
+    if status not in {"reviewed","final"}:
+        return {"status":"invalid_report_review_status"}
+    if not review_basis.strip():
+        return {"status":"review_basis_required"}
+    c=connect()
+    try:
+        row=c.execute("SELECT * FROM case_analysis_reports WHERE id=?",(report_id,)).fetchone()
+        if not row:return {"status":"analysis_report_not_found","report_id":report_id}
+        current=_case_analysis_snapshot(c,row["case_id"])
+        if current.get("status")!="found" or current["input_fingerprint"]!=row["input_fingerprint"]:
+            return {"status":"stale_report_cannot_be_reviewed","report_id":report_id,
+                    "current_input_fingerprint":current.get("input_fingerprint")}
+        c.execute("""UPDATE case_analysis_reports SET status=?,review_basis=?,reviewed_at=CURRENT_TIMESTAMP
+                     WHERE id=?""",(status,review_basis.strip(),report_id))
+        c.commit()
+        return {"status":"analysis_report_reviewed","report_id":report_id,"report_status":status,
+                "input_fingerprint":row["input_fingerprint"],
+                "notice":"ثبت بازبینی، صرفاً ثبت مسئولیت و مبنای بازبین است؛ سامانه صحت حقوقی گزارش را تضمین نمی‌کند."}
+    finally:
+        c.close()
