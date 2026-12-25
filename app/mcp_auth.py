@@ -58,13 +58,17 @@ class JWKSJWTTokenVerifier(TokenVerifier):
                 audience=self.audience,options={"require":["exp","iss","aud"]},leeway=30)
             # Auth0 RBAC access tokens may expose granted permissions in
             # the "permissions" array instead of an OAuth "scope" string.
-            raw=claims.get("scope",claims.get("scp",claims.get("permissions",[])))
-            if isinstance(raw,str):
-                scopes=raw.split()
-            elif isinstance(raw,list) and all(isinstance(x,str) for x in raw):
-                scopes=raw
-            else:
-                return None
+            scopes=[]
+            for raw in (claims.get("scope"),claims.get("scp"),claims.get("permissions")):
+                if raw is None:
+                    continue
+                if isinstance(raw,str):
+                    scopes.extend(raw.split())
+                elif isinstance(raw,list) and all(isinstance(x,str) for x in raw):
+                    scopes.extend(raw)
+                else:
+                    return None
+            scopes=list(dict.fromkeys(scopes))
             if not self.required_scopes.issubset(set(scopes)):
                 return None
             audiences=claims.get("aud",[])
