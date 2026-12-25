@@ -2,6 +2,7 @@ import os
 from mcp.server.fastmcp import FastMCP
 from .db import connect
 from .legal_dates import normalize_legal_date
+from .legal_amendments import (record_amendment_event, review_amendment_event,\n                                list_amendment_events, compare_legal_provisions)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -125,6 +126,33 @@ def resolve_applicable_law_tool(instrument_id: int, as_of: str, calendar: str = 
     result = resolve_applicable_law(instrument_id, normalized["normalized_gregorian"])
     result["date_normalization"] = normalized
     return result
+
+@mcp.tool()
+def record_legal_amendment_event_tool(instrument_id: int, event_kind: str, change_kind: str,
+                                      source_url: str, source_authority: str,
+                                      effective_date: str = "", calendar: str = "jalali",
+                                      prior_provision_id: int = 0, resulting_provision_id: int = 0,
+                                      description: str = "", source_document_id: str = "") -> dict:
+    """ثبت رویداد اصلاح، نسخ، تصحیح یا تعلیق قانون با حفظ منشأ؛ ثبت به معنی تأیید نیست."""
+    return record_amendment_event(instrument_id,event_kind,change_kind,source_url,source_authority,
+        effective_date,calendar,prior_provision_id or None,resulting_provision_id or None,
+        description,source_document_id)
+
+@mcp.tool()
+def review_legal_amendment_event_tool(event_id: int, authenticity_status: str,
+                                      temporal_evidence_status: str, review_basis: str) -> dict:
+    """ثبت نتیجه بازبینی مستند اصالت و تاریخ اثرگذاری یک رویداد تقنینی."""
+    return review_amendment_event(event_id,authenticity_status,temporal_evidence_status,review_basis)
+
+@mcp.tool()
+def list_legal_amendment_events_tool(instrument_id: int, include_unverified: bool = True) -> dict:
+    """نمایش تاریخچه اصلاحات و رویدادهای تقنینی، با تفکیک موارد احرازنشده."""
+    return list_amendment_events(instrument_id,include_unverified)
+
+@mcp.tool()
+def compare_legal_provisions_tool(prior_provision_id: int, resulting_provision_id: int) -> dict:
+    """مقایسه لفظی دو نسخه از یک ماده و ارائه اختلاف متن؛ نه استنباط خودکار اثر حقوقی."""
+    return compare_legal_provisions(prior_provision_id,resulting_provision_id)
 
 @mcp.tool()
 def get_decision(decision_id: int) -> dict:
