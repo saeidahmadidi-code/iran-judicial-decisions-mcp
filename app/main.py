@@ -6,6 +6,7 @@ from pydantic import BaseModel,HttpUrl
 from .db import connect
 from .ingest import ingest_url,ingest_html
 from .config import API_KEY
+from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -21,6 +22,17 @@ class ReviewIn(BaseModel):
  legal_status:Literal["unknown","valid","amended","overruled","expired","repealed"]="unknown"
  binding_effect:Literal["unknown","generally_binding","persuasive","case_specific","non_binding"]="unknown"
  legal_basis:str=""
+
+class AuthorityReviewIn(BaseModel):
+ authority_class:Literal["supreme_unity","administrative_general_unity","administrative_norm_annulment","administrative_general_other","ordinary_branch","other_or_unknown"]
+ legal_effect:Literal["generally_binding","binding_on_authorities","case_specific","persuasive","non_binding","unknown"]="unknown"
+ binding_scope:Literal["general","administrative_authorities","case_parties","persuasive_only","none","unknown"]="unknown"
+ legal_basis:str
+ review_basis:str
+ assessment_status:Literal["provisional","verified","rejected"]="provisional"
+ official_effect_source:str=""
+ effective_from:str=""
+ effective_to:str=""
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -101,6 +113,25 @@ def search(q:str="",decision_type:str="",authority:str="",group_name:str="",
   raise HTTPException(400,str(e))
  finally:
   c.close()
+
+@app.post("/decisions/{decision_id}/authority-review")
+def review_decision_authority(decision_id:int,body:AuthorityReviewIn,_=Depends(require_ingest_key)):
+ result=record_decision_authority_review(
+  decision_id,body.authority_class,body.legal_effect,body.binding_scope,
+  body.legal_basis,body.review_basis,body.assessment_status,
+  body.official_effect_source,body.effective_from,body.effective_to)
+ if result.get("status")=="decision_not_found":
+  raise HTTPException(404,"رأی یافت نشد")
+ if result.get("status") not in {"review_recorded"}:
+  raise HTTPException(422,result)
+ return result
+
+@app.get("/decisions/{decision_id}/authority-review")
+def get_decision_authority_review(decision_id:int):
+ result=get_decision_authority_assessment(decision_id)
+ if result.get("status")=="decision_not_found":
+  raise HTTPException(404,"رأی یافت نشد")
+ return result
 
 @app.get("/decisions/{decision_id}")
 def get_decision(decision_id:int):
