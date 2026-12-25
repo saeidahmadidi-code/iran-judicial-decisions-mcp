@@ -57,6 +57,7 @@ class CaseIssueAuthorityIn(BaseModel):
  relation:Literal["direct","analogous","distinguishing","contrary"]
  relevance_basis:str
  legal_basis:str
+ review_basis:str=""
  assessment_status:Literal["candidate","reviewed","rejected"]="candidate"
  provision_id:int|None=None
  decision_id:int|None=None
@@ -469,7 +470,7 @@ def stats():
 @app.post("/cases/issues/{issue_id}/authorities")
 def link_case_issue_authority_api(issue_id:int,body:CaseIssueAuthorityIn,_=Depends(require_ingest_key)):
  result=link_issue_authority(issue_id,body.authority_kind,body.relation,body.relevance_basis,
-     body.legal_basis,body.assessment_status,body.provision_id,body.decision_id,body.as_of)
+     body.legal_basis,body.assessment_status,body.provision_id,body.decision_id,body.as_of,body.review_basis)
  if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
  if result.get("status") in {"provision_not_found","decision_not_found"}: raise HTTPException(404,result)
  if result.get("status")!="issue_authority_linked": raise HTTPException(422,result)
