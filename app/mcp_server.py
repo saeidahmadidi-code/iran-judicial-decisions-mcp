@@ -9,7 +9,7 @@ from .decision_authority import record_decision_authority_review, get_decision_a
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
-    add_issue_element,link_fact_to_element,assess_issue_elements)
+    add_issue_element,link_fact_to_element,assess_issue_elements,\n    assess_case_evidence_conflicts,review_case_evidence_conflict)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -229,6 +229,20 @@ def link_fact_to_issue_element_tool(element_id: int, fact_id: int, relation: str
 def assess_issue_elements_tool(issue_id: int) -> dict:
     """نمایش نقشه ارکان حقوقی در برابر وقایع و ادله ثبت‌شده؛ بدون اعلام خودکار تحقق قانونی."""
     return assess_issue_elements(issue_id)
+
+
+@mcp.tool()
+def assess_case_evidence_conflicts_tool(case_id: int) -> dict:
+    """شناسایی جفت ادله‌ای که درباره یک واقعه روابط مؤید و معارض برای آن ثبت شده؛ بدون داوری خودکار درباره صدق یا اعتبار."""
+    return assess_case_evidence_conflicts(case_id)
+
+@mcp.tool()
+def review_case_evidence_conflict_tool(case_id: int, fact_id: int, evidence_a_id: int,
+                                       evidence_b_id: int, outcome: str, reasoning: str,
+                                       review_basis: str, legal_or_evidentiary_basis: str = "") -> dict:
+    """ثبت نتیجه بازبینی انسانی تعارض ادله با الزام استدلال و مبنای بازبینی."""
+    return review_case_evidence_conflict(case_id,fact_id,evidence_a_id,evidence_b_id,
+        outcome,reasoning,review_basis,legal_or_evidentiary_basis)
 
 @mcp.tool()
 def create_case_tool(title: str, jurisdiction: str = "", procedural_stage: str = "unknown",
