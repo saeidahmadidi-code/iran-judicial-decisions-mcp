@@ -5,6 +5,7 @@ from .legal_dates import normalize_legal_date
 from .legal_amendments import (record_amendment_event, review_amendment_event,
                                 list_amendment_events, compare_legal_provisions)
 from .legal_conflicts import (assess_conflict_candidates, record_conflict_review, get_conflict_review)
+from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -171,6 +172,23 @@ def record_legal_conflict_review_tool(version_a_id: int, version_b_id: int,
 def get_legal_conflict_review_tool(assessment_id: int) -> dict:
     """بازیابی سابقه بازبینی تعارض قوانین."""
     return get_conflict_review(assessment_id)
+
+@mcp.tool()
+def review_decision_authority_tool(decision_id: int, authority_class: str,
+                                   legal_effect: str, binding_scope: str,
+                                   legal_basis: str, review_basis: str,
+                                   assessment_status: str = "provisional",
+                                   official_effect_source: str = "",
+                                   effective_from: str = "", effective_to: str = "") -> dict:
+    """ثبت ارزیابی مستند درباره نوع مرجع، اثر حقوقی و قلمرو الزام‌آوری رأی؛ طبقه‌بندی ماشینی قطعی نیست."""
+    return record_decision_authority_review(
+        decision_id,authority_class,legal_effect,binding_scope,legal_basis,review_basis,
+        assessment_status,official_effect_source,effective_from,effective_to)
+
+@mcp.tool()
+def get_decision_authority_assessment_tool(decision_id: int) -> dict:
+    """دریافت آخرین ارزیابی جاری و تاریخچه ممیزی اثر الزام‌آور رأی."""
+    return get_decision_authority_assessment(decision_id)
 
 @mcp.tool()
 def get_decision(decision_id: int) -> dict:
