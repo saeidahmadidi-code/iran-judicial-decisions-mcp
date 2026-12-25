@@ -1,4 +1,4 @@
-import hashlib,re
+import hashlib,re,json
 from datetime import datetime,timezone
 from urllib.parse import urlparse
 import requests
@@ -37,17 +37,25 @@ def parse_decision(html,url):
  authority=next((x for x in ["هیأت عمومی وحدت رویه دیوان عالی کشور","هیأت عمومی دیوان عدالت اداری","شعبه دیوان عالی کشور","شعبه تجدیدنظر دیوان عدالت اداری","شعبه بدوی دیوان عدالت اداری","دادگاه تجدیدنظر استان","دادگاه بدوی"] if x in visible),"")
  subject=pick(r"موضوع\s*[:：]?\s*([^،؛]{3,200})")
  group="کیفری" if "کیفری" in visible[:2500] else ("اداری" if "اداری" in visible[:2500] else "حقوقی")
- return dict(source_url=url,source_site=parsed.netloc,source_record_id=url.rstrip("/").split("/")[-1],
+ rec=dict(source_url=url,source_site=parsed.netloc,source_record_id=url.rstrip("/").split("/")[-1],
  title=title,decision_number=number,case_number=case,decision_date=date,authority=authority,branch=branch,
  judge=judge,subject=subject,group_name=group,decision_type=classify(visible,authority),
  legal_citations="",keywords="",full_text=full,content_hash=hashlib.sha256(full.encode()).hexdigest(),
  retrieved_at=datetime.now(timezone.utc).isoformat())
+ fingerprint_fields={k:rec.get(k,"") for k in ("title","decision_number","case_number","decision_date","authority","branch","subject","group_name","decision_type","content_hash")}
+ rec["source_fingerprint"]=hashlib.sha256(json.dumps(fingerprint_fields,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+ return rec
 
 def save(rec):
  c=connect(); keys=list(rec)
- protected={"source_url","verification_status","authenticity_status","legal_status","binding_effect","legal_basis","verified_at"}
- updates=",".join(f"{k}=excluded.{k}" for k in keys if k not in protected)
- sql=f"INSERT INTO decisions ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(source_url) DO UPDATE SET "+updates+",updated_at=CURRENT_TIMESTAMP"
+ protected={"source_url","verification_status","authenticity_status","legal_status","binding_effect","legal_basis","verified_at","reviewed_fingerprint"}
+ assignments=[f"{k}=excluded.{k}" for k in keys if k not in protected and k!="source_fingerprint"]
+ for col,default in (("authenticity_status","unverified"),("legal_status","unknown"),("binding_effect","unknown"),("legal_basis",""),("verified_at","NULL")):
+  assignments.append(f"{col}=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.{col} ELSE '{default}' END" if default!="NULL" else f"{col}=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.{col} ELSE NULL END")
+ assignments.append("reviewed_fingerprint=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.reviewed_fingerprint ELSE NULL END")
+ assignments.append("source_fingerprint=excluded.source_fingerprint")
+ assignments.append("updated_at=CURRENT_TIMESTAMP")
+ sql=f"INSERT INTO decisions ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(source_url) DO UPDATE SET "+",".join(assignments)
  c.execute(sql,[rec[k] for k in keys])
  c.commit()
  row=c.execute("SELECT id FROM decisions WHERE source_url=?",(rec["source_url"],)).fetchone()
