@@ -923,6 +923,8 @@ class CoreTests(unittest.TestCase):
                          "valid_as_of_date_required")
         self.assertEqual(link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنا",
                          provision_id=1,decision_id=1)["status"],"exactly_one_matching_authority_required")
+        self.assertEqual(link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنا",
+                         "reviewed",decision_id=1)["status"],"review_basis_required")
 
     def test_issue_authority_decision_review_requires_verified_source_and_stale_detection(self):
         from app.db import connect
