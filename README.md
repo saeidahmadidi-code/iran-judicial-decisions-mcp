@@ -239,3 +239,11 @@ MCP: `link_case_issue_authority_tool` و `list_case_issue_authorities_tool`.
 
 API: `GET /cases/issues/{issue_id}/precedent-landscape`.
 MCP: `assess_case_issue_precedent_landscape_tool`.
+
+
+## ماتریس قیاس رأی با استدلال پرونده (C-9)
+
+هر رأی باید ابتدا به مسئله حقوقی استدلال متصل شده باشد؛ سپس قیاس آن با استدلال، با تفکیک موضوع، سبب، مسئله حقوقی، قاعده حاکم، مرجع صادرکننده، زمان و جهات تمایز ثبت می‌شود. وضعیت reviewed تنها پس از تکمیل ماتریس، احراز اصالت رأی و وجود ارزیابی جاری و verified مرجع پذیرفته می‌شود. تغییر fingerprint یا از اعتبار افتادن ارزیابی مرجع، وضعیت را stale یا نیازمند بازبینی می‌کند.
+
+API: `POST/GET /cases/arguments/{argument_id}/precedents`.
+MCP: `assess_argument_precedent_tool` و `list_argument_precedents_tool`.
