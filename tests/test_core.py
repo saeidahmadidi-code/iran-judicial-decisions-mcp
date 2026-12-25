@@ -817,3 +817,59 @@ class CoreTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+    def test_case_analysis_context_is_structured_and_does_not_decide_the_case(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_issue,
+            build_case_analysis_context)
+        cid=create_case("پرونده زمینه تحلیل")["case_id"]
+        add_case_fact(cid,"خواهان مدعی پرداخت ثمن است.","alleged")
+        add_case_issue(cid,"استحقاق مطالبه","آیا پرداخت اثبات شده است؟",
+                       governing_rule_status="unresolved")
+        result=build_case_analysis_context(cid)
+        self.assertEqual(result["status"],"found")
+        self.assertEqual(result["source_coverage"]["alleged_or_inferred_fact_count"],1)
+        self.assertEqual(result["source_coverage"]["unresolved_rule_issue_count"],1)
+        self.assertIn("هیچ واقعه",result["notice"])
+        self.assertNotIn("conclusion",result["context"])
+
+    def test_case_analysis_report_requires_sections_and_starts_as_draft(self):
+        from app.case_dossier import create_case,create_case_analysis_report,get_case_analysis_report
+        cid=create_case("پرونده گزارش")["case_id"]
+        incomplete=create_case_analysis_report(cid,{"facts":[]})
+        self.assertEqual(incomplete["status"],"required_report_sections_missing")
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        created=create_case_analysis_report(cid,payload)
+        self.assertEqual(created["status"],"analysis_report_created")
+        report=get_case_analysis_report(created["report_id"])["report"]
+        self.assertEqual(report["status"],"draft")
+        self.assertFalse(report["stale"])
+
+    def test_case_analysis_report_requires_review_basis_and_stale_inputs_cannot_be_finalized(self):
+        from app.case_dossier import (create_case,add_case_fact,create_case_analysis_report,
+            review_case_analysis_report,get_case_analysis_report)
+        cid=create_case("پرونده گزارش متغیر")["case_id"]
+        fact=add_case_fact(cid,"ادعای اولیه")
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        created=create_case_analysis_report(cid,payload)
+        rid=created["report_id"]
+        missing=review_case_analysis_report(rid,"final","")
+        self.assertEqual(missing["status"],"review_basis_required")
+        changed=add_case_fact(cid,"واقعه جدید پس از گزارش")
+        stale=get_case_analysis_report(rid)["report"]
+        self.assertTrue(stale["stale"])
+        self.assertEqual(stale["effective_status"],"stale")
+        denied=review_case_analysis_report(rid,"final","بررسی مجدد")
+        self.assertEqual(denied["status"],"stale_report_cannot_be_reviewed")
+
+    def test_case_analysis_reports_are_isolated_by_case(self):
+        from app.case_dossier import (create_case,add_case_fact,build_case_analysis_context)
+        a=create_case("پرونده الف")["case_id"]
+        b=create_case("پرونده ب")["case_id"]
+        add_case_fact(a,"واقعه فقط در پرونده الف")
+        context=build_case_analysis_context(b)
+        self.assertEqual(context["context"]["facts"],[])
+        self.assertEqual(context["source_coverage"]["fact_count"],0)
+
