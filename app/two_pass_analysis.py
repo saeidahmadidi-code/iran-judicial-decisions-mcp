@@ -190,10 +190,10 @@ def submit_adversarial_review(session_id:int, review_payload:dict)->dict:
             if not isinstance(item.get("challenge"),str) or not item["challenge"].strip():
                 return {"status":"review_challenge_required","index":index}
             refs=item.get("source_refs",[])
-            if not isinstance(refs,list) or any(ref not in valid_refs for ref in refs):
+            if not isinstance(refs,list) or any(not isinstance(ref,str) or ref not in valid_refs for ref in refs):
                 return {"status":"unknown_review_source_reference","index":index}
             primary_ref=item.get("primary_item_ref","")
-            if primary_ref and not re.fullmatch(r"[a-z_]+:\\d+",primary_ref):
+            if primary_ref and not re.fullmatch(r"[a-z_]+:\d+",primary_ref):
                 return {"status":"invalid_primary_item_reference","index":index}
             findings.append({**item,"finding_id":f"F{index+1}"})
         stored={"summary":str(review_payload.get("summary","")),"findings":findings}
