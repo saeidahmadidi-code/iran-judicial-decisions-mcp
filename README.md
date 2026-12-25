@@ -277,6 +277,6 @@ MCP: `assess_argument_precedent_tool` و `list_argument_precedents_tool`.
 - دستورهای سطح سرور در `app/mcp_server.py` توالی اجرای دوگذر را برای میزبان MCP مشخص می‌کنند: شروع جلسه، تحلیل اولیه، بازبینی خصمانه در فراخوانی جداگانه، اصلاح و ثبت گزارش.
 - راهنمای محدودیت‌های اتصال ChatGPT، توالی دقیق ابزارها و الزامات امنیتی در [مستند هماهنگی ChatGPT](docs/CHATGPT_HOST_ORCHESTRATION_FA.md) آمده است.
 - احراز هویت Streamable HTTP به OAuth 2.1 Resource Server ارتقا یافته است: JWTهای RS256 با JWKS، issuer، audience، انقضا و scope اعتبارسنجی می‌شوند. تنظیمات در متغیرهای MCP_OAUTH_* قرار می‌گیرند و اجرای HTTP بدون پیکربندی کامل fail-closed است.
-- سرور خودش Authorization Server نیست؛ یک Identity Provider سازگار با Authorization Code + PKCE، metadata استاندارد و روش ثبت client مورد قبول ChatGPT باید پیکربندی شود. جزئیات در مستند OAuth و هماهنگی ChatGPT آمده است.
+- سرور خودش Authorization Server نیست؛ راهنمای اختصاصی Auth0 شامل Resource Parameter Compatibility، CIMD، API Identifier، مجوز mcp:access و تنظیم متغیرهای محیطی در مستند هماهنگی ChatGPT آمده است. قابلیت CIMD پویای Auth0 در حال حاضر Early Access است.
 - اتصال سفارشی MCP در ChatGPT تابع پلن/فضای کاری است و از اپ موبایل پشتیبانی نمی‌شود؛ تغییر کد، محدودیت دسترسی حساب Free را رفع نمی‌کند.
 - هیچ API پولی مدل زبانی در این معماری لازم نیست؛ اما اتصال عملیاتی به HTTPS عمومی، Identity Provider و حساب واجد شرایط نیاز دارد.
