@@ -16,7 +16,7 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     add_issue_element,link_fact_to_element,assess_issue_elements,
     assess_case_evidence_conflicts,review_case_evidence_conflict,
     add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,
-    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report,audit_case_analysis_report)
+    build_case_analysis_context,build_case_strategy_packet,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report,audit_case_analysis_report)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -356,6 +356,11 @@ def get_stats() -> dict:
 def build_case_analysis_context_tool(case_id:int)->dict:
     """ساخت زمینه ساختاریافته پرونده بدون استنتاج خودکار حکم یا نتیجه دعوا."""
     return build_case_analysis_context(case_id)
+
+@mcp.tool()
+def build_case_strategy_packet_tool(case_id:int)->dict:
+    """بسته یکپارچه استراتژی پرونده: وقایع، ادله، قواعد، آرای مرتبط، سوابق قضایی و قیاس‌ها با کنترل تغییر منبع."""
+    return build_case_strategy_packet(case_id)
 
 @mcp.tool()
 def create_case_analysis_report_tool(case_id:int, report_payload_json:str,
