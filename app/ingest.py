@@ -67,7 +67,6 @@ def save(rec):
  assignments.append("updated_at=CURRENT_TIMESTAMP")
  sql=f"INSERT INTO decisions ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(source_url) DO UPDATE SET "+",".join(assignments)
  c.execute(sql,[rec[k] for k in keys])
- c.commit()
  row=c.execute("SELECT id FROM decisions WHERE source_url=?",(rec["source_url"],)).fetchone()
  decision_id=row["id"]
  c.execute("DELETE FROM decision_references WHERE decision_id=?",(decision_id,))
