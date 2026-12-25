@@ -312,3 +312,115 @@ def review_case_evidence_conflict(case_id:int,fact_id:int,evidence_a_id:int,evid
         return {"status":"conflict_review_recorded","review_id":cur.lastrowid,
                 "outcome":outcome,"case_id":case_id,"fact_id":fact_id}
     finally:c.close()
+
+
+ARGUMENT_SIDES={"claimant","respondent","third_party","court","other"}
+ARGUMENT_KINDS={"legal","factual","procedural","evidentiary","remedial","other"}
+ARGUMENT_STATUSES={"candidate","supported","contested","unresolved","withdrawn"}
+ARGUMENT_LINK_RELATIONS={"supports","undermines","contextual","neutral"}
+ARGUMENT_REVIEW_TYPES={"adversarial","supportive"}
+ARGUMENT_REVIEW_SEVERITIES={"blocker","material","supplemental"}
+ARGUMENT_REVIEW_DISPOSITIONS={"upheld","revised","withdrawn","unresolved"}
+
+def add_case_argument(issue_id:int,side:str,argument_kind:str,proposition:str,
+                      reasoning:str="",legal_basis:str="",status:str="candidate")->dict:
+    if side not in ARGUMENT_SIDES:return {"status":"invalid_argument_side","allowed":sorted(ARGUMENT_SIDES)}
+    if argument_kind not in ARGUMENT_KINDS:return {"status":"invalid_argument_kind","allowed":sorted(ARGUMENT_KINDS)}
+    if status not in ARGUMENT_STATUSES:return {"status":"invalid_argument_status","allowed":sorted(ARGUMENT_STATUSES)}
+    if not proposition.strip():return {"status":"argument_proposition_required"}
+    if status=="supported" and (not reasoning.strip() or not legal_basis.strip()):
+        return {"status":"supported_argument_requires_reasoning_and_basis"}
+    c=connect()
+    try:
+        issue=c.execute("SELECT case_id FROM case_issues WHERE id=?",(issue_id,)).fetchone()
+        if not issue:return {"status":"issue_not_found","issue_id":issue_id}
+        cur=c.execute("""INSERT INTO case_arguments
+            (issue_id,side,argument_kind,proposition,reasoning,legal_basis,status)
+            VALUES(?,?,?,?,?,?,?)""",
+            (issue_id,side,argument_kind,proposition.strip(),reasoning.strip(),legal_basis.strip(),status))
+        c.commit()
+        return {"status":"argument_recorded","argument_id":cur.lastrowid,
+                "issue_id":issue_id,"case_id":issue["case_id"],"side":side}
+    finally:c.close()
+
+def link_case_argument(argument_id:int,relation:str,element_id:int|None=None,
+                       fact_id:int|None=None,evidence_id:int|None=None,
+                       explanation:str="")->dict:
+    if relation not in ARGUMENT_LINK_RELATIONS:
+        return {"status":"invalid_argument_link_relation","allowed":sorted(ARGUMENT_LINK_RELATIONS)}
+    targets=[("element",element_id),("fact",fact_id),("evidence",evidence_id)]
+    selected=[(kind,value) for kind,value in targets if value is not None]
+    if len(selected)!=1:return {"status":"exactly_one_argument_link_target_required"}
+    kind,target_id=selected[0]
+    c=connect()
+    try:
+        arg=c.execute("""SELECT i.case_id FROM case_arguments a
+            JOIN case_issues i ON i.id=a.issue_id WHERE a.id=?""",(argument_id,)).fetchone()
+        if not arg:return {"status":"argument_not_found"}
+        if kind=="element":
+            row=c.execute("""SELECT i.case_id FROM case_issue_elements e
+                JOIN case_issues i ON i.id=e.issue_id WHERE e.id=?""",(target_id,)).fetchone()
+        else:
+            row=c.execute("SELECT case_id FROM "+("case_facts" if kind=="fact" else "case_evidence")+" WHERE id=?",(target_id,)).fetchone()
+        if not row:return {"status":"argument_link_target_not_found","target":kind}
+        if row["case_id"]!=arg["case_id"]:return {"status":"cross_case_argument_link_not_allowed"}
+        cols={"element":"element_id","fact":"fact_id","evidence":"evidence_id"}
+        column=cols[kind]
+        cur=c.execute(f"""INSERT INTO case_argument_links
+            (argument_id,{column},relation,explanation) VALUES(?,?,?,?)""",
+            (argument_id,target_id,relation,explanation.strip()))
+        c.commit()
+        return {"status":"argument_link_recorded","link_id":cur.lastrowid,
+                "argument_id":argument_id,"target":kind,"target_id":target_id,"relation":relation}
+    finally:c.close()
+
+def review_case_argument(argument_id:int,review_type:str,severity:str,challenge:str,
+                         disposition:str,review_basis:str,response:str="")->dict:
+    if review_type not in ARGUMENT_REVIEW_TYPES:return {"status":"invalid_review_type","allowed":sorted(ARGUMENT_REVIEW_TYPES)}
+    if severity not in ARGUMENT_REVIEW_SEVERITIES:return {"status":"invalid_review_severity","allowed":sorted(ARGUMENT_REVIEW_SEVERITIES)}
+    if disposition not in ARGUMENT_REVIEW_DISPOSITIONS:return {"status":"invalid_review_disposition","allowed":sorted(ARGUMENT_REVIEW_DISPOSITIONS)}
+    if not challenge.strip() or not review_basis.strip():
+        return {"status":"challenge_and_review_basis_required"}
+    c=connect()
+    try:
+        if not c.execute("SELECT 1 FROM case_arguments WHERE id=?",(argument_id,)).fetchone():
+            return {"status":"argument_not_found"}
+        cur=c.execute("""INSERT INTO case_argument_reviews
+            (argument_id,review_type,severity,challenge,response,disposition,review_basis)
+            VALUES(?,?,?,?,?,?,?)""",
+            (argument_id,review_type,severity,challenge.strip(),response.strip(),
+             disposition,review_basis.strip()))
+        c.commit()
+        return {"status":"argument_review_recorded","review_id":cur.lastrowid,
+                "argument_id":argument_id,"disposition":disposition,"severity":severity}
+    finally:c.close()
+
+def get_case_argument_map(issue_id:int)->dict:
+    c=connect()
+    try:
+        issue=c.execute("SELECT * FROM case_issues WHERE id=?",(issue_id,)).fetchone()
+        if not issue:return {"status":"issue_not_found","issue_id":issue_id}
+        args=[]
+        for row in c.execute("SELECT * FROM case_arguments WHERE issue_id=? ORDER BY id",(issue_id,)).fetchall():
+            item=dict(row)
+            links=c.execute("""SELECT l.*,e.element_text,f.statement AS fact_statement,
+                f.fact_status,ev.description AS evidence_description,ev.authenticity_status
+                FROM case_argument_links l
+                LEFT JOIN case_issue_elements e ON e.id=l.element_id
+                LEFT JOIN case_facts f ON f.id=l.fact_id
+                LEFT JOIN case_evidence ev ON ev.id=l.evidence_id
+                WHERE l.argument_id=? ORDER BY l.id""",(item["id"],)).fetchall()
+            item["links"]=[dict(x) for x in links]
+            reviews=c.execute("SELECT * FROM case_argument_reviews WHERE argument_id=? ORDER BY id",(item["id"],)).fetchall()
+            item["reviews"]=[dict(x) for x in reviews]
+            item["latest_review"]=dict(reviews[-1]) if reviews else None
+            args.append(item)
+        sides={side:[x for x in args if x["side"]==side] for side in sorted(ARGUMENT_SIDES)}
+        pending=sum(1 for x in args if not x["reviews"])
+        unresolved=sum(1 for x in args if x["status"] in {"candidate","contested","unresolved"})
+        blockers=sum(1 for x in args for rv in x["reviews"] if rv["severity"]=="blocker" and rv["disposition"]=="unresolved")
+        return {"status":"found","issue":dict(issue),"arguments":args,"by_side":sides,
+                "argument_count":len(args),"unreviewed_argument_count":pending,
+                "unresolved_argument_count":unresolved,"unresolved_blocker_review_count":blockers,
+                "notice":"این نقشه، استدلال‌ها و بازبینی‌های ثبت‌شده را سازمان‌دهی می‌کند؛ تولید استدلال حقوقی، احراز صحت مبانی، سنجش وزن دلیل و تعیین نتیجه دعوا به تحلیل مستند و بازبینی مستقل نیاز دارد."}
+    finally:c.close()
