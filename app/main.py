@@ -9,7 +9,7 @@ from .config import API_KEY
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
-    add_case_issue,record_burden_assessment,get_case_dossier)
+    add_case_issue,record_burden_assessment,get_case_dossier,\n    add_issue_element,link_fact_to_element,assess_issue_elements)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -89,6 +89,19 @@ class CaseBurdenIn(BaseModel):
  evidentiary_gap:str=""
  assessment_status:Literal["provisional","reviewed","unresolved"]="provisional"
  review_basis:str=""
+
+
+class CaseElementIn(BaseModel):
+ element_text:str
+ element_kind:Literal["constituent","procedural","defense","exception","remedy","other"]="constituent"
+ legal_basis:str=""
+ assessment_status:Literal["unassessed","provisionally_met","provisionally_unmet","disputed","reviewed_met","reviewed_unmet","unresolved"]="unassessed"
+ review_basis:str=""
+
+class FactElementLinkIn(BaseModel):
+ fact_id:int
+ relation:Literal["supports","contradicts","contextual","neutral"]
+ explanation:str=""
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -253,6 +266,28 @@ def record_case_burden_api(case_id:int,body:CaseBurdenIn,_=Depends(require_inges
       body.legal_basis,body.issue_id,body.evidentiary_gap,body.assessment_status,body.review_basis)
  if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
  if result.get("status") not in {"burden_assessment_recorded"}: raise HTTPException(422,result)
+ return result
+
+
+@app.post("/cases/issues/{issue_id}/elements")
+def add_case_issue_element_api(issue_id:int,body:CaseElementIn,_=Depends(require_ingest_key)):
+ result=add_issue_element(issue_id,body.element_text,body.element_kind,body.legal_basis,
+                          body.assessment_status,body.review_basis)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ if result.get("status")!="element_recorded": raise HTTPException(422,result)
+ return result
+
+@app.post("/cases/elements/{element_id}/fact-links")
+def link_case_fact_element_api(element_id:int,body:FactElementLinkIn,_=Depends(require_ingest_key)):
+ result=link_fact_to_element(element_id,body.fact_id,body.relation,body.explanation)
+ if result.get("status") in {"element_or_fact_not_found"}: raise HTTPException(404,"رکن یا واقعه یافت نشد")
+ if result.get("status")!="element_fact_link_recorded": raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/issues/{issue_id}/element-assessment")
+def assess_case_issue_elements_api(issue_id:int,_=Depends(require_ingest_key)):
+ result=assess_issue_elements(issue_id)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
  return result
 
 @app.get("/cases/{case_id}")
