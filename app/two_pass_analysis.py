@@ -195,8 +195,13 @@ def submit_adversarial_review(session_id:int, review_payload:dict)->dict:
             if not isinstance(refs,list) or any(not isinstance(ref,str) or ref not in valid_refs for ref in refs):
                 return {"status":"unknown_review_source_reference","index":index}
             primary_ref=item.get("primary_item_ref","")
-            if primary_ref and not re.fullmatch(r"[a-z_]+:\d+",primary_ref):
-                return {"status":"invalid_primary_item_reference","index":index}
+            if primary_ref:
+                match=re.fullmatch(r"([a-z_]+):(\d+)",primary_ref)
+                if not match or match.group(1) not in ANALYSIS_REPORT_SECTIONS:
+                    return {"status":"invalid_primary_item_reference","index":index}
+                primary_payload=json.loads(row["primary_analysis_json"])
+                if int(match.group(2))>=len(primary_payload.get(match.group(1),[])):
+                    return {"status":"primary_item_reference_not_found","index":index}
             findings.append({**item,"finding_id":f"F{index+1}"})
         stored={"summary":str(review_payload.get("summary","")),"findings":findings}
         c.execute("""UPDATE case_analysis_sessions SET adversarial_review_json=?,status='awaiting_revision',
@@ -258,6 +263,16 @@ def complete_two_pass_analysis(session_id:int, revised_payload:dict, review_resp
         analysis_version="C-10.1-two-pass")
     if report.get("status")!="analysis_report_created":
         return {"status":"report_creation_failed","detail":report}
+    if report.get("input_fingerprint")!=row["input_fingerprint"]:
+        c=connect()
+        try:
+            _ensure(c)
+            c.execute("DELETE FROM case_analysis_reports WHERE id=?",(report["report_id"],))
+            c.execute("UPDATE case_analysis_sessions SET status='stale',updated_at=CURRENT_TIMESTAMP WHERE id=?",(session_id,))
+            c.commit()
+        finally:
+            c.close()
+        return {"status":"stale_session_restart_required"}
     c=connect()
     try:
         _ensure(c)
@@ -284,10 +299,7 @@ def get_two_pass_session(session_id:int)->dict:
         current=build_case_strategy_packet(row["case_id"])
         stale=current.get("status")!="found" or current.get("input_fingerprint")!=row["input_fingerprint"]
         result["stale"]=stale
-        if stale and result["status"] not in {"report_created","blocked"}:
-            result["effective_status"]="stale"
-        else:
-            result["effective_status"]=result["status"]
+        result["effective_status"]="stale" if stale else result["status"]
         return {"status":"found","session":result}
     finally:
         c.close()
