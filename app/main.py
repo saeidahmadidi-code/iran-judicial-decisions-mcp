@@ -8,6 +8,7 @@ from .ingest import ingest_url,ingest_html
 from .config import API_KEY
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
+from .case_authorities import link_issue_authority, list_issue_authorities
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
@@ -50,6 +51,16 @@ class DecisionRelationshipIn(BaseModel):
  review_basis:str
  assessment_status:Literal["provisional","verified","rejected"]="provisional"
  official_source_url:str=""
+
+class CaseIssueAuthorityIn(BaseModel):
+ authority_kind:Literal["provision","decision"]
+ relation:Literal["direct","analogous","distinguishing","contrary"]
+ relevance_basis:str
+ legal_basis:str
+ assessment_status:Literal["candidate","reviewed","rejected"]="candidate"
+ provision_id:int|None=None
+ decision_id:int|None=None
+ as_of:str=""
 
 class CaseCreateIn(BaseModel):
  title:str
@@ -453,3 +464,19 @@ def stats():
   return {"total":total,"by_type":types,"by_authenticity":authenticity,"by_legal_status":legal_status,"by_binding_effect":binding,"last_successful_sync":last}
  finally:
   c.close()
+
+
+@app.post("/cases/issues/{issue_id}/authorities")
+def link_case_issue_authority_api(issue_id:int,body:CaseIssueAuthorityIn,_=Depends(require_ingest_key)):
+ result=link_issue_authority(issue_id,body.authority_kind,body.relation,body.relevance_basis,
+     body.legal_basis,body.assessment_status,body.provision_id,body.decision_id,body.as_of)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ if result.get("status") in {"provision_not_found","decision_not_found"}: raise HTTPException(404,result)
+ if result.get("status")!="issue_authority_linked": raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/issues/{issue_id}/authorities")
+def get_case_issue_authorities_api(issue_id:int,_=Depends(require_ingest_key)):
+ result=list_issue_authorities(issue_id)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ return result
