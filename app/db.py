@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 from .config import DATABASE_PATH
@@ -12,6 +13,11 @@ CREATE TABLE IF NOT EXISTS decisions (
  decision_type TEXT NOT NULL DEFAULT 'unknown', legal_citations TEXT, keywords TEXT,
  full_text TEXT NOT NULL, content_hash TEXT NOT NULL, retrieved_at TEXT NOT NULL,
  verification_status TEXT NOT NULL DEFAULT 'unverified',
+ authenticity_status TEXT NOT NULL DEFAULT 'unverified',
+ legal_status TEXT NOT NULL DEFAULT 'unknown',
+ binding_effect TEXT NOT NULL DEFAULT 'unknown',
+ legal_basis TEXT NOT NULL DEFAULT '',
+ verified_at TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_number ON decisions(decision_number);
@@ -36,6 +42,29 @@ CREATE TRIGGER IF NOT EXISTS decisions_au AFTER UPDATE ON decisions BEGIN
  VALUES(new.id,new.title,new.decision_number,new.authority,new.branch,new.subject,new.legal_citations,new.keywords,new.full_text);
 END;
 '''
+
+MIGRATIONS = {
+ "authenticity_status": "TEXT NOT NULL DEFAULT 'unverified'",
+ "legal_status": "TEXT NOT NULL DEFAULT 'unknown'",
+ "binding_effect": "TEXT NOT NULL DEFAULT 'unknown'",
+ "legal_basis": "TEXT NOT NULL DEFAULT ''",
+ "verified_at": "TEXT",
+}
+
 def connect():
- Path(DATABASE_PATH).parent.mkdir(parents=True,exist_ok=True)
- c=sqlite3.connect(DATABASE_PATH); c.row_factory=sqlite3.Row; c.executescript(SCHEMA); return c
+ path = os.getenv("DATABASE_PATH", DATABASE_PATH)
+ Path(path).parent.mkdir(parents=True, exist_ok=True)
+ c = sqlite3.connect(path)
+ c.row_factory = sqlite3.Row
+ c.executescript(SCHEMA)
+ existing = {row["name"] for row in c.execute("PRAGMA table_info(decisions)")}
+ for name, definition in MIGRATIONS.items():
+  if name not in existing:
+   c.execute(f"ALTER TABLE decisions ADD COLUMN {name} {definition}")
+ c.executescript("""
+ CREATE INDEX IF NOT EXISTS idx_authenticity ON decisions(authenticity_status);
+ CREATE INDEX IF NOT EXISTS idx_legal_status ON decisions(legal_status);
+ CREATE INDEX IF NOT EXISTS idx_binding_effect ON decisions(binding_effect);
+ """)
+ c.commit()
+ return c
