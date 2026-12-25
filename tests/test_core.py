@@ -427,5 +427,70 @@ class CoreTests(unittest.TestCase):
         from app.legal_conflicts import assess_conflict_candidates
         self.assertEqual(assess_conflict_candidates(1001,1002)["status"],"version_not_found")
 
+    def test_decision_authority_review_is_provisional_by_default_and_auditable(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.decision_authority import record_decision_authority_review, get_decision_authority_assessment
+        rec=parse_decision("<html><body><main>متن رأی برای آزمون طبقه‌بندی اثر الزام‌آور و مرجع قضایی.</main></body></html>",
+                           "https://ara.jri.ac.ir/Judge/Text/880")
+        decision_id=save(rec)
+        result=record_decision_authority_review(
+            decision_id,"ordinary_branch","persuasive","persuasive_only",
+            "ماده ۳ قانون آیین دادرسی مدنی","بررسی متن رأی و مرجع صادرکننده")
+        self.assertEqual(result["status"],"review_recorded")
+        self.assertEqual(result["assessment_status"],"provisional")
+        assessment=get_decision_authority_assessment(decision_id)
+        self.assertEqual(assessment["current_assessment"]["authority_class"],"ordinary_branch")
+        self.assertEqual(len(assessment["history"]),1)
+
+    def test_verified_authority_review_requires_verified_decision_and_official_effect_source(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.decision_authority import record_decision_authority_review
+        rec=parse_decision("<html><body><main>متن رأی وحدت رویه فرضی برای آزمون.</main></body></html>",
+                           "https://ara.jri.ac.ir/Judge/Text/881")
+        decision_id=save(rec)
+        args=(decision_id,"supreme_unity","generally_binding","general",
+              "ماده ۴۷۱ قانون آیین دادرسی کیفری","بررسی اصل رأی و مستند قانونی")
+        blocked=record_decision_authority_review(*args,assessment_status="verified",
+                                                  official_effect_source="https://example.gov/source")
+        self.assertEqual(blocked["status"],"decision_authenticity_not_verified")
+        db=connect()
+        db.execute("UPDATE decisions SET authenticity_status='verified' WHERE id=?",(decision_id,))
+        db.commit(); db.close()
+        missing=record_decision_authority_review(*args,assessment_status="verified")
+        self.assertEqual(missing["status"],"official_effect_source_required")
+        accepted=record_decision_authority_review(*args,assessment_status="verified",
+                                                   official_effect_source="https://example.gov/source")
+        self.assertEqual(accepted["status"],"review_recorded")
+
+    def test_authority_review_rejects_inconsistent_binding_scope_and_dates(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.decision_authority import record_decision_authority_review
+        rec=parse_decision("<html><body><main>متن رأی برای آزمون کنترل قلمرو الزام.</main></body></html>",
+                           "https://ara.jri.ac.ir/Judge/Text/882")
+        decision_id=save(rec)
+        base=(decision_id,"ordinary_branch","persuasive","general","مبنای قانونی","مبنای بررسی")
+        self.assertEqual(record_decision_authority_review(*base)["status"],"inconsistent_binding_scope")
+        bad_date=record_decision_authority_review(
+            decision_id,"ordinary_branch","persuasive","persuasive_only","مبنای قانونی","مبنای بررسی",
+            effective_from="۱۴۰۲/۰۱/۰۱")
+        self.assertEqual(bad_date["status"],"invalid_effective_date")
+
+    def test_authority_assessment_becomes_stale_when_decision_source_changes(self):
+        from app.ingest import parse_decision, save
+        from app.decision_authority import record_decision_authority_review, get_decision_authority_assessment
+        url="https://ara.jri.ac.ir/Judge/Text/883"
+        rec=parse_decision("<html><body><main>متن اولیه رأی برای ثبت ارزیابی حقوقی.</main></body></html>",url)
+        decision_id=save(rec)
+        record_decision_authority_review(decision_id,"ordinary_branch","persuasive","persuasive_only",
+                                         "مبنای قانونی","بررسی اولیه")
+        changed=parse_decision("<html><body><main>متن اصلاح‌شده و متفاوت رأی برای آزمون بی‌اعتبار شدن ارزیابی قبلی.</main></body></html>",url)
+        save(changed)
+        assessment=get_decision_authority_assessment(decision_id)
+        self.assertIsNone(assessment["current_assessment"])
+        self.assertEqual(len(assessment["history"]),1)
+
 if __name__ == '__main__':
     unittest.main()
