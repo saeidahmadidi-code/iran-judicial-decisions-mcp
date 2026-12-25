@@ -80,6 +80,36 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(tuple(row),('متن قدیمی','unverified','unknown','unknown',''))
         c.close()
 
+
+    def test_review_api_requires_basis_and_records_review_fingerprint(self):
+        from fastapi.testclient import TestClient
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.main import app, require_ingest_key
+        rec=parse_decision('<html><body><main>رأی نمونه برای بررسی انسانی و ثبت اعتبار قانونی.</main></body></html>',
+                           'https://ara.jri.ac.ir/Judge/Text/125')
+        rid=save(rec)
+        app.dependency_overrides[require_ingest_key]=lambda: None
+        try:
+            with TestClient(app) as client:
+                bad=client.put(f'/decisions/{rid}/review',json={
+                    'authenticity_status':'verified','legal_status':'valid',
+                    'binding_effect':'generally_binding','legal_basis':''
+                })
+                self.assertEqual(bad.status_code,422)
+                good=client.put(f'/decisions/{rid}/review',json={
+                    'authenticity_status':'verified','legal_status':'valid',
+                    'binding_effect':'generally_binding','legal_basis':'مستند قانونی نمونه'
+                })
+                self.assertEqual(good.status_code,200)
+        finally:
+            app.dependency_overrides.clear()
+        c=connect()
+        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis,reviewed_fingerprint,source_fingerprint FROM decisions WHERE id=?",(rid,)).fetchone()
+        self.assertEqual(tuple(row[:4]),('verified','valid','generally_binding','مستند قانونی نمونه'))
+        self.assertEqual(row['reviewed_fingerprint'],row['source_fingerprint'])
+        c.close()
+
     def test_parse_rejects_non_official_host(self):
         from app.ingest import parse_decision
         with self.assertRaises(ValueError):
