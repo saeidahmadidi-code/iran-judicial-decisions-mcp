@@ -589,7 +589,7 @@ class CoreTests(unittest.TestCase):
         cid=case["case_id"]
         fact=add_case_fact(cid,"خوانده در تاریخ معین ملک را تحویل گرفته است.",
                            "disputed","party_assertion","۱۴۰۲/۰۲/۱۰")
-        self.assertEqual(fact["event_date"],"2023-05-01")
+        self.assertEqual(fact["event_date"],"2023-04-30")
         evidence=add_case_evidence(cid,"document","صورتجلسه تحویل","سند پیوست ۱","verified")
         link=link_fact_evidence(fact["fact_id"],evidence["evidence_id"],"supports","امضای خوانده ذیل صورتجلسه")
         self.assertEqual(link["status"],"link_recorded")
