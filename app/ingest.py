@@ -19,8 +19,10 @@ def classify(text,authority=""):
 
 def parse_decision(html,url):
  parsed=urlparse(url)
- if parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS:
-  raise ValueError("فقط نشانی HTTPS عمومی سامانه ara.jri.ac.ir مجاز است.")
+ if (parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS
+     or parsed.port not in (None, 443) or parsed.username or parsed.password
+     or not re.fullmatch(r"/Judge/(?:Text|PrintText)/\\d+", parsed.path)):
+  raise ValueError("فقط نشانی HTTPS رأی با شناسه عددی در مسیر عمومی سامانه ara.jri.ac.ir مجاز است.")
  soup=BeautifulSoup(html,"html.parser")
  for x in soup(["script","style","noscript"]): x.decompose()
  visible=clean(soup.get_text(" ",strip=True))
