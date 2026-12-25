@@ -1,13 +1,14 @@
-e551599c-79f0-443d-8587-97a8937b81f4e551599c-79f0-443d-8587-97a8937b81f4e551599c-79f0-443d-8587-97a8937b81f4{
-  "$schema": "../node_modules/wrangler/config-schema.json",
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "iran-judicial-decisions",
   "main": "src/main.py",
   "compatibility_date": "2026-12-05",
   "compatibility_flags": ["python_workers"],
-e551599c-79f0-443d-8587-97a8937b81fe551599c-79f0-443d-8587-97a8937b81f4	0
-  "d1_databases": [{
-    "binding": "DB",
-    "database_name": "iran-judicial-decisions",
-    "database_id": "e551599c-79f0-443d-8587-97a8937b81f4"
-  }]
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "iran-judicial-decisions",
+      "database_id": "e551599c-79f0-443d-8587-97a8937b81f4"
+    }
+  ]
 }
