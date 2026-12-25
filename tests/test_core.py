@@ -1196,6 +1196,38 @@ class CoreTests(unittest.TestCase):
             [{"finding_id":"F1","disposition":"unresolved","reasoning":"نیازمند احراز متن قانون است."}])
         self.assertEqual(result["status"],"unresolved_blocker_prevents_report_creation")
 
+    def test_two_pass_analysis_rejects_nonexistent_primary_item_reference(self):
+        from app.case_dossier import create_case,add_case_fact
+        from app.two_pass_analysis import start_two_pass_analysis,submit_primary_analysis,submit_adversarial_review
+        cid=create_case("پرونده ارجاع به بند ناموجود")["case_id"]
+        fact=add_case_fact(cid,"واقعه مورد بررسی")
+        started=start_two_pass_analysis(cid)
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        payload["facts"]=[{"status":"candidate","proposition":"واقعه","source_refs":[f"fact:{fact['fact_id']}"]}]
+        submit_primary_analysis(started["session_id"],payload)
+        result=submit_adversarial_review(started["session_id"],{"findings":[
+            {"severity":"material","challenge":"ارجاع به بند ناموجود","source_refs":[],
+             "primary_item_ref":"facts:9"}]})
+        self.assertEqual(result["status"],"primary_item_reference_not_found")
+
+    def test_completed_two_pass_session_becomes_stale_after_source_change(self):
+        from app.case_dossier import create_case,add_case_fact
+        from app.two_pass_analysis import (start_two_pass_analysis,submit_primary_analysis,
+            submit_adversarial_review,complete_two_pass_analysis,get_two_pass_session)
+        cid=create_case("پرونده تغییر منبع پس از گزارش")["case_id"]
+        started=start_two_pass_analysis(cid)
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        submit_primary_analysis(started["session_id"],payload)
+        submit_adversarial_review(started["session_id"],{"findings":[]})
+        completed=complete_two_pass_analysis(started["session_id"],payload,[])
+        self.assertEqual(completed["status"],"two_pass_analysis_completed")
+        add_case_fact(cid,"تغییر پس از گزارش")
+        session=get_two_pass_session(started["session_id"])["session"]
+        self.assertTrue(session["stale"])
+        self.assertEqual(session["effective_status"],"stale")
+
     def test_case_analysis_context_is_structured_and_does_not_decide_the_case(self):
         from app.case_dossier import (create_case,add_case_fact,add_case_issue,
             build_case_analysis_context)
