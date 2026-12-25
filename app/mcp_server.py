@@ -2,7 +2,8 @@ import os
 from mcp.server.fastmcp import FastMCP
 from .db import connect
 from .legal_dates import normalize_legal_date
-from .legal_amendments import (record_amendment_event, review_amendment_event,\n                                list_amendment_events, compare_legal_provisions)
+from .legal_amendments import (record_amendment_event, review_amendment_event,
+                                list_amendment_events, compare_legal_provisions)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
