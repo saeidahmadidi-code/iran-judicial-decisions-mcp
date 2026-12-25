@@ -834,6 +834,41 @@ class CoreTests(unittest.TestCase):
         saved=create_case_analysis_report(cid,payload)
         self.assertEqual(saved["status"],"analysis_report_created")
 
+
+    def test_strategy_quality_audit_flags_structural_and_evidentiary_gaps_without_deciding_merits(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_issue,add_case_argument,
+            create_case_analysis_report,audit_case_analysis_report,get_case_analysis_report)
+        cid=create_case("پرونده ممیزی کیفیت راهبرد")["case_id"]
+        add_case_fact(cid,"خواهان مدعی پرداخت وجه است.","alleged")
+        issue=add_case_issue(cid,"استحقاق مطالبه وجه","آیا پرداخت اثبات شده است؟","unresolved")
+        add_case_argument(issue["issue_id"],"claimant","factual","وجه پرداخت شده است.")
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        payload["facts"]=[{"proposition":"پرداخت وجه ادعا شده است.","status":"candidate","source_refs":["دادخواست"]}]
+        created=create_case_analysis_report(cid,payload)
+        result=audit_case_analysis_report(created["report_id"])
+        self.assertEqual(result["status"],"audit_completed")
+        self.assertEqual(result["gate"],"blocked")
+        codes={x["code"] for x in result["findings"]}
+        self.assertIn("governing_rule_not_verified",codes)
+        self.assertIn("fact_without_linked_evidence",codes)
+        self.assertIn("two_sided_argument_gap",codes)
+        self.assertIn("argument_not_reviewed",codes)
+        self.assertIn("argument_without_case_link",codes)
+        self.assertNotIn("merits_conclusion",codes)
+        self.assertEqual(get_case_analysis_report(created["report_id"])["report"]["status"],"draft")
+
+    def test_strategy_quality_audit_refuses_stale_report(self):
+        from app.case_dossier import (create_case,create_case_analysis_report,add_case_fact,
+            audit_case_analysis_report)
+        cid=create_case("پرونده ممیزی stale")["case_id"]
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        created=create_case_analysis_report(cid,payload)
+        add_case_fact(cid,"تغییر پس از گزارش")
+        result=audit_case_analysis_report(created["report_id"])
+        self.assertEqual(result["status"],"stale_report")
+
 if __name__ == '__main__':
     unittest.main()
 
