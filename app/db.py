@@ -120,7 +120,23 @@ CREATE TRIGGER IF NOT EXISTS decisions_au AFTER UPDATE ON decisions BEGIN
 END;
 '''
 
-REFERENCE_MIGRATIONS = {
+REFERENCE_LEGAL_DATE_MIGRATIONS = {
+ "date_calendar": "TEXT NOT NULL DEFAULT 'unknown'",
+ "adopted_date_original": "TEXT",
+ "published_date_original": "TEXT",
+ "effective_date_original": "TEXT",
+}
+
+LEGAL_VERSION_DATE_MIGRATIONS = {
+ "date_calendar": "TEXT NOT NULL DEFAULT 'unknown'",
+ "valid_from_original": "TEXT",
+ "valid_to_original": "TEXT",
+ "published_at_original": "TEXT",
+ "effective_from_original": "TEXT",
+ "repealed_at_original": "TEXT",
+}
+
+MIGRATIONS = {
  "canonical_law_title": "TEXT NOT NULL DEFAULT ''",
  "law_match_status": "TEXT NOT NULL DEFAULT 'unresolved'",
  "law_match_method": "TEXT NOT NULL DEFAULT 'none'",
@@ -144,6 +160,14 @@ def connect():
  c = sqlite3.connect(path)
  c.row_factory = sqlite3.Row
  c.executescript(SCHEMA)
+ legal_cols = {row["name"] for row in c.execute("PRAGMA table_info(legal_instruments)")}
+ for name, definition in LEGAL_DATE_MIGRATIONS.items():
+  if name not in legal_cols:
+   c.execute(f"ALTER TABLE legal_instruments ADD COLUMN {name} {definition}")
+ version_cols = {row["name"] for row in c.execute("PRAGMA table_info(legal_instrument_versions)")}
+ for name, definition in LEGAL_VERSION_DATE_MIGRATIONS.items():
+  if name not in version_cols:
+   c.execute(f"ALTER TABLE legal_instrument_versions ADD COLUMN {name} {definition}")
  existing_refs = {row["name"] for row in c.execute("PRAGMA table_info(decision_references)")}
  for name, definition in REFERENCE_MIGRATIONS.items():
   if name not in existing_refs:
