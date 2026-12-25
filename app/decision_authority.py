@@ -71,10 +71,18 @@ def record_decision_authority_review(
             if parsed_source.scheme != "https" or not parsed_source.hostname or parsed_source.username or parsed_source.password:
                 return {"status": "invalid_official_effect_source",
                         "notice": "منبع اثر باید نشانی HTTPS معتبر و فاقد اطلاعات ورود باشد."}
-        if legal_effect in {"generally_binding", "binding_on_authorities"} and binding_scope == "none":
-            return {"status": "inconsistent_binding_scope"}
-        if legal_effect in {"persuasive", "non_binding"} and binding_scope in {"general", "administrative_authorities"}:
-            return {"status": "inconsistent_binding_scope"}
+        expected_scope = {
+            "generally_binding": "general",
+            "binding_on_authorities": "administrative_authorities",
+            "case_specific": "case_parties",
+            "persuasive": "persuasive_only",
+            "non_binding": "none",
+            "unknown": "unknown",
+        }[legal_effect]
+        if binding_scope != expected_scope:
+            return {"status": "inconsistent_binding_scope",
+                    "expected_scope": expected_scope,
+                    "received_scope": binding_scope}
         reviewed_at = datetime.now(timezone.utc).isoformat()
         cur = c.execute(
             """INSERT INTO decision_authority_reviews
