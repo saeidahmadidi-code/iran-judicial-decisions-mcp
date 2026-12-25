@@ -459,11 +459,31 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
                            JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY l.id""")
     argument_reviews=rows("""SELECT r.* FROM case_argument_reviews r JOIN case_arguments a ON a.id=r.argument_id
                              JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY r.id""")
+    issue_authorities=rows("""SELECT l.* FROM case_issue_authorities l
+        JOIN case_issues i ON i.id=l.issue_id WHERE i.case_id=? ORDER BY l.id""")
+    decision_authority_reviews=rows("""SELECT r.* FROM decision_authority_reviews r
+        WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
+          JOIN case_issues i ON i.id=l.issue_id
+          WHERE i.case_id=? AND l.authority_kind='decision' AND l.decision_id=r.decision_id)
+        ORDER BY r.id""")
+    decision_relationships=rows("""SELECT r.* FROM decision_relationships r
+        WHERE EXISTS (SELECT 1 FROM case_issue_authorities l
+          JOIN case_issues i ON i.id=l.issue_id
+          WHERE i.case_id=? AND l.authority_kind='decision'
+          AND (l.decision_id=r.citing_decision_id OR l.decision_id=r.cited_decision_id))
+        ORDER BY r.id""")
+    argument_precedent_assessments=rows("""SELECT p.* FROM case_argument_precedent_assessments p
+        JOIN case_arguments a ON a.id=p.argument_id
+        JOIN case_issues i ON i.id=a.issue_id WHERE i.case_id=? ORDER BY p.id""")
     payload={"case":dict(case),"facts":facts,"evidence":evidence,"issues":issues,
              "burden_assessments":burdens,"issue_elements":elements,
              "fact_evidence_links":fact_evidence,"fact_element_links":fact_elements,
              "evidence_conflict_reviews":conflict_reviews,"arguments":arguments,
-             "argument_links":argument_links,"argument_reviews":argument_reviews}
+             "argument_links":argument_links,"argument_reviews":argument_reviews,
+             "issue_authorities":issue_authorities,
+             "decision_authority_reviews":decision_authority_reviews,
+             "decision_relationships":decision_relationships,
+             "argument_precedent_assessments":argument_precedent_assessments}
     canonical=json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(",",":"),default=str)
     fingerprint=hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     coverage={
@@ -482,9 +502,54 @@ def _case_analysis_snapshot(c, case_id:int)->dict:
 def build_case_analysis_context(case_id:int)->dict:
     c=connect()
     try:
-        return _case_analysis_snapshot(c,case_id)
+        result=_case_analysis_snapshot(c,case_id)
     finally:
         c.close()
+    if result.get("status")!="found":
+        return result
+
+    # Attach live, status-aware authority and precedent views to the same case packet.
+    from .case_authorities import list_issue_authorities
+    from .precedent_landscape import assess_issue_precedent_landscape
+    from .argument_precedents import list_argument_precedents
+    context=result["context"]
+    authorities={}
+    precedent_landscapes={}
+    for issue in context["issues"]:
+        issue_id=issue["id"]
+        authorities[str(issue_id)]=list_issue_authorities(issue_id)
+        precedent_landscapes[str(issue_id)]=assess_issue_precedent_landscape(issue_id)
+    argument_precedents={}
+    for argument in context["arguments"]:
+        argument_id=argument["id"]
+        argument_precedents[str(argument_id)]=list_argument_precedents(argument_id)
+    context["authorities_by_issue"]=authorities
+    context["precedent_landscape_by_issue"]=precedent_landscapes
+    context["precedent_comparisons_by_argument"]=argument_precedents
+    result["source_coverage"].update({
+        "issue_authority_link_count":sum(x.get("count",0) for x in authorities.values()),
+        "stale_issue_authority_count":sum(
+            1 for x in authorities.values() for item in x.get("items",[])
+            if item.get("effective_status")=="stale"),
+        "precedent_candidate_count":sum(
+            x.get("candidate_count",0) for x in precedent_landscapes.values()),
+        "argument_precedent_assessment_count":sum(
+            x.get("count",0) for x in argument_precedents.values()),
+        "stale_argument_precedent_count":sum(
+            1 for x in argument_precedents.values() for item in x.get("items",[])
+            if item.get("effective_status")=="stale"),
+    })
+    result["packet_type"]="integrated_case_strategy_context"
+    result["notice"]=(
+        result["notice"]+" این بسته، پیوندهای مواد قانونی، ارزیابی جاری آرای مرتبط، "
+        "سوابق استنادی و ماتریس قیاس را نیز در بر می‌گیرد؛ هیچ‌یک به‌تنهایی نتیجه حقوقی را اثبات نمی‌کند."
+    )
+    return result
+
+
+def build_case_strategy_packet(case_id:int)->dict:
+    """One-call context packet for legal analysis, with auditable authority and precedent dependencies."""
+    return build_case_analysis_context(case_id)
 
 def create_case_analysis_report(case_id:int, report_payload:dict,
                                 report_type:str="full_case_strategy", scope:str="case",
