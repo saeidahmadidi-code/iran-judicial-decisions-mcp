@@ -43,6 +43,63 @@ CREATE TABLE IF NOT EXISTS decision_references (
 CREATE INDEX IF NOT EXISTS idx_reference_number ON decision_references(reference_number);
 CREATE INDEX IF NOT EXISTS idx_reference_law ON decision_references(law_name);
 CREATE INDEX IF NOT EXISTS idx_type ON decisions(decision_type);
+CREATE TABLE IF NOT EXISTS legal_instruments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ canonical_title TEXT NOT NULL UNIQUE,
+ official_title TEXT NOT NULL DEFAULT '',
+ instrument_type TEXT NOT NULL DEFAULT 'unknown',
+ issuer TEXT NOT NULL DEFAULT '',
+ approval_number TEXT NOT NULL DEFAULT '',
+ adopted_date TEXT,
+ published_date TEXT,
+ effective_date TEXT,
+ current_status TEXT NOT NULL DEFAULT 'unknown',
+ official_source_url TEXT NOT NULL DEFAULT '',
+ source_authority TEXT NOT NULL DEFAULT '',
+ source_verified_at TEXT,
+ text_fingerprint TEXT NOT NULL DEFAULT '',
+ authenticity_status TEXT NOT NULL DEFAULT 'unverified',
+ temporal_evidence_status TEXT NOT NULL DEFAULT 'unknown',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS legal_instrument_versions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ instrument_id INTEGER NOT NULL REFERENCES legal_instruments(id) ON DELETE CASCADE,
+ version_label TEXT NOT NULL DEFAULT '',
+ full_text TEXT NOT NULL DEFAULT '',
+ text_fingerprint TEXT NOT NULL DEFAULT '',
+ valid_from TEXT,
+ valid_to TEXT,
+ published_at TEXT,
+ effective_from TEXT,
+ repealed_at TEXT,
+ amendment_instrument_id INTEGER REFERENCES legal_instruments(id),
+ source_url TEXT NOT NULL DEFAULT '',
+ source_authority TEXT NOT NULL DEFAULT '',
+ source_verified_at TEXT,
+ authenticity_status TEXT NOT NULL DEFAULT 'unverified',
+ temporal_evidence_status TEXT NOT NULL DEFAULT 'unknown',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(instrument_id,version_label,text_fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_legal_instrument_title ON legal_instruments(canonical_title);
+CREATE INDEX IF NOT EXISTS idx_legal_version_temporal
+ ON legal_instrument_versions(instrument_id,effective_from,valid_to,temporal_evidence_status);
+CREATE TABLE IF NOT EXISTS legal_provisions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ version_id INTEGER NOT NULL REFERENCES legal_instrument_versions(id) ON DELETE CASCADE,
+ provision_type TEXT NOT NULL,
+ provision_number TEXT NOT NULL,
+ provision_suffix TEXT NOT NULL DEFAULT '',
+ provision_text TEXT NOT NULL,
+ source_start INTEGER,
+ source_end INTEGER,
+ text_fingerprint TEXT NOT NULL DEFAULT '',
+ UNIQUE(version_id,provision_type,provision_number,provision_suffix)
+);
+CREATE INDEX IF NOT EXISTS idx_legal_provision_lookup
+ ON legal_provisions(provision_type,provision_number,provision_suffix,version_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
