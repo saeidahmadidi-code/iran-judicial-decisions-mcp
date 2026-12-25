@@ -581,5 +581,71 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(record_decision_relationship(decision_id,other_id,"applied","","مبنا","بررسی")["status"],
                          "excerpt_legal_basis_and_review_basis_required")
 
+
+    def test_case_dossier_links_facts_to_supporting_and_contradicting_evidence(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_evidence,
+            link_fact_evidence,get_case_dossier)
+        case=create_case("پرونده نمونه","حقوقی","بدوی","اثبات مالکیت")
+        cid=case["case_id"]
+        fact=add_case_fact(cid,"خوانده در تاریخ معین ملک را تحویل گرفته است.",
+                           "disputed","party_assertion","۱۴۰۲/۰۲/۱۰")
+        self.assertEqual(fact["event_date"],"2023-05-01")
+        evidence=add_case_evidence(cid,"document","صورتجلسه تحویل","سند پیوست ۱","verified")
+        link=link_fact_evidence(fact["fact_id"],evidence["evidence_id"],"supports","امضای خوانده ذیل صورتجلسه")
+        self.assertEqual(link["status"],"link_recorded")
+        dossier=get_case_dossier(cid)
+        self.assertEqual(dossier["facts"][0]["fact_status"],"disputed")
+        self.assertEqual(dossier["facts"][0]["evidence"][0]["relation"],"supports")
+        self.assertEqual(dossier["evidence"][0]["authenticity_status"],"verified")
+
+    def test_case_dossier_keeps_party_assertion_distinct_from_established_fact(self):
+        from app.case_dossier import create_case,add_case_fact,get_case_dossier
+        cid=create_case("پرونده ادعا","مدنی")["case_id"]
+        add_case_fact(cid,"خواهان مدعی پرداخت ثمن است.","alleged","party_assertion")
+        dossier=get_case_dossier(cid)
+        self.assertEqual(dossier["facts"][0]["fact_status"],"alleged")
+        self.assertEqual(dossier["facts"][0]["source_type"],"party_assertion")
+        self.assertIn("به معنی امر اثبات‌شده نیست",dossier["notice"])
+
+    def test_case_evidence_cannot_be_linked_across_different_cases(self):
+        from app.case_dossier import create_case,add_case_fact,add_case_evidence,link_fact_evidence
+        first=create_case("پرونده اول")["case_id"]
+        second=create_case("پرونده دوم")["case_id"]
+        fact=add_case_fact(first,"واقعه اول")
+        evidence=add_case_evidence(second,"document","سند پرونده دوم")
+        result=link_fact_evidence(fact["fact_id"],evidence["evidence_id"],"supports")
+        self.assertEqual(result["status"],"cross_case_link_not_allowed")
+
+    def test_case_issue_and_burden_assessment_require_legal_basis_and_review_basis(self):
+        from app.case_dossier import create_case,add_case_issue,record_burden_assessment,get_case_dossier
+        cid=create_case("پرونده بار اثبات")["case_id"]
+        rejected=add_case_issue(cid,"مالکیت","آیا مالکیت منتقل شده؟","verified","")
+        self.assertEqual(rejected["status"],"verified_rule_requires_legal_basis")
+        issue=add_case_issue(cid,"مالکیت","آیا مالکیت منتقل شده؟","candidate","مواد قانونی نیازمند احراز")
+        self.assertEqual(issue["status"],"issue_recorded")
+        missing=record_burden_assessment(cid,"خواهان","اثبات پرداخت ثمن","مبنای قانونی",
+                                         issue["issue_id"],"فقدان رسید","reviewed","")
+        self.assertEqual(missing["status"],"review_basis_required")
+        saved=record_burden_assessment(cid,"خواهان","اثبات پرداخت ثمن","مبنای قانونی",
+                                       issue["issue_id"],"فقدان رسید","provisional")
+        self.assertEqual(saved["status"],"burden_assessment_recorded")
+        self.assertEqual(len(get_case_dossier(cid)["burden_assessments"]),1)
+
+    def test_case_event_date_requires_explicit_valid_calendar(self):
+        from app.case_dossier import create_case,add_case_fact
+        cid=create_case("پرونده تاریخ")["case_id"]
+        bad=add_case_fact(cid,"واقعه","alleged","party_assertion","۱۴۰۲/۱۳/۴۰")
+        self.assertEqual(bad["status"],"invalid_event_date")
+        good=add_case_fact(cid,"واقعه","alleged","party_assertion","2024-01-15","gregorian")
+        self.assertEqual(good["event_date"],"2024-01-15")
+
+    def test_case_burden_assessment_rejects_cross_case_issue(self):
+        from app.case_dossier import create_case,add_case_issue,record_burden_assessment
+        a=create_case("پرونده الف")["case_id"]
+        b=create_case("پرونده ب")["case_id"]
+        issue=add_case_issue(a,"ایراد","سؤال حقوقی")["issue_id"]
+        result=record_burden_assessment(b,"خوانده","اثبات دفاع","مبنای قانونی",issue)
+        self.assertEqual(result["status"],"cross_case_issue_not_allowed")
+
 if __name__ == '__main__':
     unittest.main()
