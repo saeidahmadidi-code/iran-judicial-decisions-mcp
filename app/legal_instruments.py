@@ -20,7 +20,7 @@ def search_legal_instruments(query: str = "", limit: int = 20) -> dict:
                           authenticity_status,temporal_evidence_status,official_source_url
                    FROM legal_instruments
                    WHERE lower(canonical_title) LIKE ? OR lower(official_title) LIKE ?
-                   ORDER BY canonical_title LIMIT ?""", (q, q, max(1, min(int(limit), 100))
+                   ORDER BY canonical_title LIMIT ?""", (q, q, max(1, min(int(limit), 100)))
             ).fetchall()
         else:
             rows = c.execute(
