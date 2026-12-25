@@ -492,5 +492,21 @@ class CoreTests(unittest.TestCase):
         self.assertIsNone(assessment["current_assessment"])
         self.assertEqual(len(assessment["history"]),1)
 
+    def test_verified_authority_review_rejects_insecure_effect_source(self):
+        from app.db import connect
+        from app.ingest import parse_decision, save
+        from app.decision_authority import record_decision_authority_review
+        rec=parse_decision("<html><body><main>متن رأی برای کنترل منبع رسمی اثر.</main></body></html>",
+                           "https://ara.jri.ac.ir/Judge/Text/884")
+        decision_id=save(rec)
+        db=connect()
+        db.execute("UPDATE decisions SET authenticity_status='verified' WHERE id=?",(decision_id,))
+        db.commit(); db.close()
+        result=record_decision_authority_review(
+            decision_id,"supreme_unity","generally_binding","general",
+            "ماده قانونی نمونه","بررسی سند رسمی",assessment_status="verified",
+            official_effect_source="http://example.gov/source")
+        self.assertEqual(result["status"],"invalid_official_effect_source")
+
 if __name__ == '__main__':
     unittest.main()
