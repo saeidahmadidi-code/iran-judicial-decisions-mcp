@@ -7,6 +7,7 @@ from .db import connect
 from .ingest import ingest_url,ingest_html
 from .config import API_KEY
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
+from .decision_relationships import record_decision_relationship, list_decision_relationships
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -33,6 +34,16 @@ class AuthorityReviewIn(BaseModel):
  official_effect_source:str=""
  effective_from:str=""
  effective_to:str=""
+
+class DecisionRelationshipIn(BaseModel):
+ citing_decision_id:int
+ cited_decision_id:int
+ relationship_type:Literal["applied","followed","distinguished","departed_from","overruled","cited_only","unknown"]
+ source_excerpt:str
+ legal_basis:str
+ review_basis:str
+ assessment_status:Literal["provisional","verified","rejected"]="provisional"
+ official_source_url:str=""
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -129,6 +140,25 @@ def review_decision_authority(decision_id:int,body:AuthorityReviewIn,_=Depends(r
 @app.get("/decisions/{decision_id}/authority-review")
 def get_decision_authority_review(decision_id:int):
  result=get_decision_authority_assessment(decision_id)
+ if result.get("status")=="decision_not_found":
+  raise HTTPException(404,"رأی یافت نشد")
+ return result
+
+@app.post("/decision-relationships")
+def create_decision_relationship(body:DecisionRelationshipIn,_=Depends(require_ingest_key)):
+ result=record_decision_relationship(
+  body.citing_decision_id,body.cited_decision_id,body.relationship_type,
+  body.source_excerpt,body.legal_basis,body.review_basis,
+  body.assessment_status,body.official_source_url)
+ if result.get("status")=="decision_not_found":
+  raise HTTPException(404,"یکی از آرای موردنظر یافت نشد")
+ if result.get("status") not in {"relationship_recorded"}:
+  raise HTTPException(422,result)
+ return result
+
+@app.get("/decisions/{decision_id}/relationships")
+def get_decision_relationships(decision_id:int,direction:Literal["both","citing","cited"]="both"):
+ result=list_decision_relationships(decision_id,direction)
  if result.get("status")=="decision_not_found":
   raise HTTPException(404,"رأی یافت نشد")
  return result
