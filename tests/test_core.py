@@ -896,6 +896,23 @@ class CoreTests(unittest.TestCase):
         finally:
             app.dependency_overrides.clear()
 
+
+    def test_strategy_quality_audit_flags_unreviewed_evidence_conflict(self):
+        from app.case_dossier import (create_case,add_case_fact,add_case_issue,add_case_evidence,
+            link_fact_evidence,create_case_analysis_report,audit_case_analysis_report)
+        cid=create_case("پرونده تعارض ادله در ممیزی")["case_id"]
+        fact=add_case_fact(cid,"واقعه مورد اختلاف","disputed")
+        issue=add_case_issue(cid,"اثبات واقعه","آیا واقعه ثابت است؟")
+        first=add_case_evidence(cid,"official_record","گزارش رسمی","سند الف")
+        second=add_case_evidence(cid,"document","سند معارض","سند ب")
+        link_fact_evidence(fact["fact_id"],first["evidence_id"],"supports")
+        link_fact_evidence(fact["fact_id"],second["evidence_id"],"contradicts")
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        created=create_case_analysis_report(cid,payload)
+        result=audit_case_analysis_report(created["report_id"])
+        self.assertIn("evidence_conflict_not_reviewed",{x["code"] for x in result["findings"]})
+
 if __name__ == '__main__':
     unittest.main()
 
