@@ -1092,10 +1092,6 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(listed["items"][0]["effective_status"],"stale")
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
     def test_integrated_strategy_packet_includes_authorities_precedents_and_invalidates_stale_reports(self):
         from app.case_dossier import (create_case,add_case_issue,add_case_argument,
             build_case_strategy_packet,create_case_analysis_report,get_case_analysis_report)
@@ -1186,3 +1182,6 @@ if __name__ == '__main__':
         self.assertEqual(context["context"]["facts"],[])
         self.assertEqual(context["source_coverage"]["fact_count"],0)
 
+
+if __name__ == '__main__':
+    unittest.main()
