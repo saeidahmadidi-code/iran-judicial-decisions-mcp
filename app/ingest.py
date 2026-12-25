@@ -18,6 +18,9 @@ def classify(text,authority=""):
  return "unknown"
 
 def parse_decision(html,url):
+ parsed=urlparse(url)
+ if parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS:
+  raise ValueError("فقط نشانی HTTPS عمومی سامانه ara.jri.ac.ir مجاز است.")
  soup=BeautifulSoup(html,"html.parser")
  for x in soup(["script","style","noscript"]): x.decompose()
  visible=clean(soup.get_text(" ",strip=True))
@@ -34,7 +37,7 @@ def parse_decision(html,url):
  authority=next((x for x in ["هیأت عمومی وحدت رویه دیوان عالی کشور","هیأت عمومی دیوان عدالت اداری","شعبه دیوان عالی کشور","شعبه تجدیدنظر دیوان عدالت اداری","شعبه بدوی دیوان عدالت اداری","دادگاه تجدیدنظر استان","دادگاه بدوی"] if x in visible),"")
  subject=pick(r"موضوع\s*[:：]?\s*([^،؛]{3,200})")
  group="کیفری" if "کیفری" in visible[:2500] else ("اداری" if "اداری" in visible[:2500] else "حقوقی")
- return dict(source_url=url,source_site=urlparse(url).netloc,source_record_id=url.rstrip("/").split("/")[-1],
+ return dict(source_url=url,source_site=parsed.netloc,source_record_id=url.rstrip("/").split("/")[-1],
  title=title,decision_number=number,case_number=case,decision_date=date,authority=authority,branch=branch,
  judge=judge,subject=subject,group_name=group,decision_type=classify(visible,authority),
  legal_citations="",keywords="",full_text=full,content_hash=hashlib.sha256(full.encode()).hexdigest(),
@@ -42,8 +45,11 @@ def parse_decision(html,url):
 
 def save(rec):
  c=connect(); keys=list(rec)
- sql=f"INSERT INTO decisions ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(source_url) DO UPDATE SET "+",".join(f"{k}=excluded.{k}" for k in keys if k!="source_url")+",updated_at=CURRENT_TIMESTAMP"
- c.execute(sql,[rec[k] for k in keys]); c.commit()
+ protected={"source_url","verification_status","authenticity_status","legal_status","binding_effect","legal_basis","verified_at"}
+ updates=",".join(f"{k}=excluded.{k}" for k in keys if k not in protected)
+ sql=f"INSERT INTO decisions ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)}) ON CONFLICT(source_url) DO UPDATE SET "+updates+",updated_at=CURRENT_TIMESTAMP"
+ c.execute(sql,[rec[k] for k in keys])
+ c.commit()
  row=c.execute("SELECT id FROM decisions WHERE source_url=?",(rec["source_url"],)).fetchone()
  c.close(); return row["id"]
 
@@ -57,4 +63,8 @@ def ingest_url(url):
  if len(rec["full_text"])<250: raise ValueError("متن استخراج‌شده کوتاه است؛ صفحه کامل دریافت نشده یا دسترسی محدود است.")
  return save(rec),rec
 
-def ingest_html(html,url): return save(parse_decision(html,url))
+def ingest_html(html,url):
+ rec=parse_decision(html,url)
+ if len(rec["full_text"])<1:
+  raise ValueError("متن استخراج‌شده خالی است.")
+ return save(rec)
