@@ -12,7 +12,8 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
     assess_case_evidence_conflicts,review_case_evidence_conflict,
-    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,\n    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report)
+    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,
+    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
