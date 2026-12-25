@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS legal_instrument_versions (
  source_url TEXT NOT NULL DEFAULT '',
  source_authority TEXT NOT NULL DEFAULT '',
  source_verified_at TEXT,
+ review_basis TEXT NOT NULL DEFAULT '',
  authenticity_status TEXT NOT NULL DEFAULT 'unverified',
  temporal_evidence_status TEXT NOT NULL DEFAULT 'unknown',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -191,6 +192,9 @@ def connect():
  for name, definition in LEGAL_VERSION_DATE_MIGRATIONS.items():
   if name not in version_cols:
    c.execute(f"ALTER TABLE legal_instrument_versions ADD COLUMN {name} {definition}")
+ amendment_cols = {row["name"] for row in c.execute("PRAGMA table_info(legal_amendment_events)")}
+ if "review_basis" not in amendment_cols:
+  c.execute("ALTER TABLE legal_amendment_events ADD COLUMN review_basis TEXT NOT NULL DEFAULT ''")
  existing_refs = {row["name"] for row in c.execute("PRAGMA table_info(decision_references)")}
  for name, definition in REFERENCE_MIGRATIONS.items():
   if name not in existing_refs:
