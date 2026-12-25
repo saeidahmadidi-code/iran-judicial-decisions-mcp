@@ -496,6 +496,15 @@ def create_case_analysis_report(case_id:int, report_payload:dict,
         return {"status":"required_report_sections_missing","missing_sections":missing}
     if any(not isinstance(report_payload[key],list) for key in ANALYSIS_REPORT_SECTIONS):
         return {"status":"report_sections_must_be_arrays"}
+    for section in ANALYSIS_REPORT_SECTIONS:
+        for index,item in enumerate(report_payload[section]):
+            if not isinstance(item,dict):
+                return {"status":"report_item_must_be_object","section":section,"index":index}
+            if item.get("status") not in {"supported","unverified","candidate"}:
+                return {"status":"report_item_status_required","section":section,"index":index,
+                        "allowed":["supported","unverified","candidate"]}
+            if not isinstance(item.get("source_refs"),list):
+                return {"status":"report_item_source_refs_required","section":section,"index":index}
     if not analysis_version.strip() or not report_type.strip() or not scope.strip():
         return {"status":"report_metadata_required"}
     c=connect()
