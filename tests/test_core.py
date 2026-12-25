@@ -1283,5 +1283,55 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(context["source_coverage"]["fact_count"],0)
 
 
+    def test_mcp_bearer_auth_rejects_missing_or_wrong_token(self):
+        import asyncio
+        from app.mcp_auth import MCPBearerAuthMiddleware
+        called=[]
+        async def app(scope,receive,send):
+            called.append(True)
+        middleware=MCPBearerAuthMiddleware(app,"a"*40)
+        async def invoke(headers):
+            messages=[]
+            async def receive():
+                return {"type":"http.request","body":b"","more_body":False}
+            async def send(message):
+                messages.append(message)
+            scope={"type":"http","method":"POST","path":"/mcp","headers":headers}
+            await middleware(scope,receive,send)
+            return messages
+        missing=asyncio.run(invoke([]))
+        wrong=asyncio.run(invoke([(b"authorization",b"Bearer wrong")]))
+        self.assertEqual(missing[0]["status"],401)
+        self.assertEqual(wrong[0]["status"],401)
+        self.assertEqual(called,[])
+
+    def test_mcp_bearer_auth_accepts_valid_token_and_bypasses_other_routes(self):
+        import asyncio
+        from app.mcp_auth import MCPBearerAuthMiddleware
+        called=[]
+        async def app(scope,receive,send):
+            called.append(scope["path"])
+            await send({"type":"http.response.start","status":204,"headers":[]})
+            await send({"type":"http.response.body","body":b""})
+        middleware=MCPBearerAuthMiddleware(app,"b"*40)
+        async def invoke(path,headers):
+            messages=[]
+            async def receive():
+                return {"type":"http.request","body":b"","more_body":False}
+            async def send(message):
+                messages.append(message)
+            await middleware({"type":"http","method":"POST","path":path,"headers":headers},receive,send)
+            return messages
+        valid=asyncio.run(invoke("/mcp",[(b"authorization",b"Bearer "+"b"*40)]))
+        other=asyncio.run(invoke("/health",[]))
+        self.assertEqual(valid[0]["status"],204)
+        self.assertEqual(other[0]["status"],204)
+        self.assertEqual(called,["/mcp","/health"])
+
+    def test_mcp_bearer_auth_requires_long_secret(self):
+        from app.mcp_auth import MCPBearerAuthMiddleware
+        with self.assertRaises(ValueError):
+            MCPBearerAuthMiddleware(lambda *args:None,"short")
+
 if __name__ == '__main__':
     unittest.main()
