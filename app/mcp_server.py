@@ -1,6 +1,9 @@
 import os
 import json
 from mcp.server.fastmcp import FastMCP
+from .mcp_auth import build_mcp_oauth_config
+
+_oauth_verifier, _oauth_settings = build_mcp_oauth_config()
 from .db import connect
 from .legal_dates import normalize_legal_date
 from .legal_amendments import (record_amendment_event, review_amendment_event,
@@ -43,6 +46,8 @@ mcp = FastMCP(
         "بازبین را صرفاً تکرارکننده تحلیل اول قرار نده؛ وظیفه او کشف خطا و دفاع مغفول است. "
         "این سرور مدل زبانی را فراخوانی نمی‌کند؛ دو گذر باید توسط میزبان در دو نوبت مستقل مدل انجام شود."
     ),
+    token_verifier=_oauth_verifier,
+    auth=_oauth_settings,
     stateless_http=True,
     json_response=True,
 )
@@ -486,19 +491,11 @@ def list_argument_precedents_tool(argument_id:int)->dict:
 if __name__ == "__main__":
     transport = os.getenv("MCP_TRANSPORT", "stdio")
     if transport == "streamable-http":
-        from .mcp_auth import MCPBearerAuthMiddleware
         import uvicorn
-
-        token = os.getenv("MCP_API_KEY", "").strip()
-        if len(token) < 32:
-            raise SystemExit(
-                "MCP_API_KEY is required for Streamable HTTP and must contain at least 32 characters."
-            )
-        protected_app = MCPBearerAuthMiddleware(mcp.streamable_http_app(), token)
-        uvicorn.run(
-            protected_app,
+        if _oauth_verifier is None or _oauth_settings is None:
+            raise SystemExit("Streamable HTTP requires complete MCP_OAUTH_* settings; static MCP_API_KEY is no longer accepted.")
+        uvicorn.run(mcp.streamable_http_app(),
             host=os.getenv("MCP_HOST", "0.0.0.0"),
-            port=int(os.getenv("MCP_PORT", "3001")),
-        )
+            port=int(os.getenv("MCP_PORT", "3001")))
     else:
         mcp.run(transport="stdio")
