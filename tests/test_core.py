@@ -111,6 +111,52 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(row['reviewed_fingerprint'],row['source_fingerprint'])
         c.close()
 
+
+    def test_crawler_rejects_redirects_and_external_form_actions(self):
+        from app.sync import collect_index, request_official
+        class Response:
+            status_code=302
+            text=''
+            def raise_for_status(self): pass
+        class Session:
+            def __init__(self, response):
+                self.response=response
+                self.calls=[]
+            def request(self, method, url, **kwargs):
+                self.calls.append((method,url,kwargs))
+                return self.response
+        session=Session(Response())
+        with self.assertRaisesRegex(ValueError,'تغییرمسیر'):
+            request_official(session,'GET','https://ara.jri.ac.ir/Judge/Index')
+        self.assertFalse(session.calls[0][2]['allow_redirects'])
+
+        class Page:
+            status_code=200
+            text='<form id="frmSearch" action="https://evil.example/collect"><input name="q" value="x"></form>'
+            apparent_encoding='utf-8'
+            def raise_for_status(self): pass
+        session=Session(Page())
+        with self.assertRaisesRegex(ValueError,'خارج از دامنه رسمی'):
+            collect_index(session,query='آزمایش')
+        self.assertEqual(len(session.calls),1)
+
+    def test_crawler_link_filter_rejects_non_https_credentials_and_nonstandard_ports(self):
+        from app.sync import public_decision_links
+        html='''<a href="https://ara.jri.ac.ir/Judge/Text/1">ok</a>
+        <a href="http://ara.jri.ac.ir/Judge/Text/2">http</a>
+        <a href="https://user@ara.jri.ac.ir/Judge/Text/3">credentials</a>
+        <a href="https://ara.jri.ac.ir:8443/Judge/Text/4">port</a>'''
+        self.assertEqual(public_decision_links(html,'https://ara.jri.ac.ir/Judge/Index'),
+                         {'https://ara.jri.ac.ir/Judge/Text/1'})
+
+    def test_ingest_rejects_non_decision_paths_and_nonstandard_ports(self):
+        from app.ingest import ingest_url
+        for url in ('https://ara.jri.ac.ir/admin','https://ara.jri.ac.ir:8443/Judge/Text/1',
+                    'https://user@ara.jri.ac.ir/Judge/Text/1'):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    ingest_url(url)
+
     def test_parse_rejects_non_official_host(self):
         from app.ingest import parse_decision
         with self.assertRaises(ValueError):
