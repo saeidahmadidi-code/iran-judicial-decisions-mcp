@@ -19,6 +19,8 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     build_case_analysis_context,build_case_strategy_packet,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report,audit_case_analysis_report)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
+from .two_pass_analysis import (start_two_pass_analysis,submit_primary_analysis,
+    submit_adversarial_review,complete_two_pass_analysis,get_two_pass_session)
 
 mcp = FastMCP(
     "Iran Judicial Decisions",
@@ -388,6 +390,46 @@ def review_case_analysis_report_tool(report_id:int,status:str,review_basis:str)-
 def audit_case_analysis_report_tool(report_id:int)->dict:
     """کنترل کیفیت پیش از اتکا: خلأهای اثباتی، قواعد احرازنشده و ایرادهای باز را علامت‌گذاری می‌کند."""
     return audit_case_analysis_report(report_id)
+
+
+@mcp.tool()
+def start_two_pass_legal_analysis_tool(case_id:int,issue_id:int=0,instructions:str="")->dict:
+    """شروع تحلیل دوگذر؛ بسته مستند پرونده و دستور تحلیلگر اول را برمی‌گرداند."""
+    return start_two_pass_analysis(case_id,issue_id or None,instructions)
+
+@mcp.tool()
+def submit_primary_legal_analysis_tool(session_id:int,analysis_payload_json:str)->dict:
+    """ثبت تحلیل اولیه ساختاریافته؛ ارجاعات منبع باید از manifest همان جلسه باشند."""
+    try:
+        payload=json.loads(analysis_payload_json)
+    except Exception:
+        return {"status":"invalid_analysis_json"}
+    return submit_primary_analysis(session_id,payload)
+
+@mcp.tool()
+def submit_adversarial_legal_review_tool(session_id:int,review_payload_json:str)->dict:
+    """ثبت بازبینی مستقل و خصمانه تحلیل اولیه؛ یافته‌ها باید مستند و شدت‌بندی شوند."""
+    try:
+        payload=json.loads(review_payload_json)
+    except Exception:
+        return {"status":"invalid_review_json"}
+    return submit_adversarial_review(session_id,payload)
+
+@mcp.tool()
+def complete_two_pass_legal_analysis_tool(session_id:int,revised_payload_json:str,
+                                          review_responses_json:str)->dict:
+    """ثبت تحلیل اصلاح‌شده پس از پاسخ مستدل به تک‌تک یافته‌های بازبین؛ گزارش نهایی همچنان draft می‌ماند."""
+    try:
+        revised=json.loads(revised_payload_json)
+        responses=json.loads(review_responses_json)
+    except Exception:
+        return {"status":"invalid_completion_json"}
+    return complete_two_pass_analysis(session_id,revised,responses)
+
+@mcp.tool()
+def get_two_pass_legal_analysis_session_tool(session_id:int)->dict:
+    """بازیابی وضعیت، تحلیل اولیه، بازبینی و گزارش جلسه تحلیل دوگذر."""
+    return get_two_pass_session(session_id)
 
 
 
