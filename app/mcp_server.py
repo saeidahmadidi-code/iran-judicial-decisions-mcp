@@ -382,12 +382,6 @@ def audit_case_analysis_report_tool(report_id:int)->dict:
     """کنترل کیفیت پیش از اتکا: خلأهای اثباتی، قواعد احرازنشده و ایرادهای باز را علامت‌گذاری می‌کند."""
     return audit_case_analysis_report(report_id)
 
-if __name__ == "__main__":
-    transport = os.getenv("MCP_TRANSPORT", "stdio")
-    if transport == "streamable-http":
-        mcp.run(transport="streamable-http", host=os.getenv("MCP_HOST", "0.0.0.0"), port=int(os.getenv("MCP_PORT", "3001")))
-    else:
-        mcp.run(transport="stdio")
 
 
 
@@ -404,3 +398,11 @@ def link_case_issue_authority_tool(issue_id:int,authority_kind:str,relation:str,
 def list_case_issue_authorities_tool(issue_id:int)->dict:
     """نمایش مواد و آرای پیوندخورده با مسئله و تشخیص stale بودن منبع یا بازبینی."""
     return list_issue_authorities(issue_id)
+
+
+if __name__ == "__main__":
+    transport = os.getenv("MCP_TRANSPORT", "stdio")
+    if transport == "streamable-http":
+        mcp.run(transport="streamable-http", host=os.getenv("MCP_HOST", "0.0.0.0"), port=int(os.getenv("MCP_PORT", "3001")))
+    else:
+        mcp.run(transport="stdio")
