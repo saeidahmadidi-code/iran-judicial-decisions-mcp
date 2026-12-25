@@ -1324,7 +1324,7 @@ class CoreTests(unittest.TestCase):
             "scope":"openid profile","permissions":["mcp:access"]},private_key,algorithm="RS256",headers={"kid":"auth0-key"})
         result=asyncio.run(verifier.verify_token(token))
         self.assertIsNotNone(result)
-        self.assertEqual(result.scopes,["mcp:access"])
+        self.assertEqual(set(result.scopes),{"openid","profile","mcp:access"})
 
     def test_mcp_oauth_jwt_verifier_rejects_wrong_audience_missing_scope_and_expired_token(self):
         import asyncio, json, time
