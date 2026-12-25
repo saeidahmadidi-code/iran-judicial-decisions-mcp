@@ -65,6 +65,12 @@ class JWKSJWTTokenVerifier(TokenVerifier):
                 return None
             if not self.required_scopes.issubset(set(scopes)):
                 return None
+            audiences=claims.get("aud",[])
+            if isinstance(audiences,str):
+                audiences=[audiences]
+            resource_claim=claims.get("resource")
+            if self.resource_url not in audiences and resource_claim != self.resource_url:
+                return None
             client_id=claims.get("client_id") or claims.get("azp") or claims.get("appid") or "unknown-client"
             return AccessToken(token=token,client_id=str(client_id),scopes=scopes,
                 expires_at=int(claims["exp"]),resource=self.resource_url,
