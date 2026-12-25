@@ -53,7 +53,7 @@ def parse_decision(html,url):
  return rec
 
 def save(rec):
- c=connect(); keys=list(rec)
+ c=connect(); keys=[k for k in rec if k != 'legal_references']
  protected={"source_url","verification_status","authenticity_status","legal_status","binding_effect","legal_basis","verified_at","reviewed_fingerprint"}
  assignments=[f"{k}=excluded.{k}" for k in keys if k not in protected and k!="source_fingerprint"]
  assignments.append("verification_status=CASE WHEN decisions.reviewed_fingerprint=excluded.source_fingerprint THEN decisions.verification_status ELSE 'unverified' END")
