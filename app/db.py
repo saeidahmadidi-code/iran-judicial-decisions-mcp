@@ -354,6 +354,33 @@ CREATE TABLE IF NOT EXISTS case_analysis_reports (
 );
 CREATE INDEX IF NOT EXISTS idx_case_analysis_reports_case
  ON case_analysis_reports(case_id,id);
+
+CREATE TABLE IF NOT EXISTS case_issue_authorities (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ issue_id INTEGER NOT NULL REFERENCES case_issues(id) ON DELETE CASCADE,
+ authority_kind TEXT NOT NULL,
+ provision_id INTEGER REFERENCES legal_provisions(id) ON DELETE CASCADE,
+ decision_id INTEGER REFERENCES decisions(id) ON DELETE CASCADE,
+ relation TEXT NOT NULL,
+ relevance_basis TEXT NOT NULL,
+ legal_basis TEXT NOT NULL,
+ assessment_status TEXT NOT NULL DEFAULT 'candidate',
+ as_of TEXT,
+ source_fingerprint TEXT NOT NULL,
+ source_status TEXT NOT NULL DEFAULT 'unverified',
+ authority_effect TEXT NOT NULL DEFAULT 'unknown',
+ authority_scope TEXT NOT NULL DEFAULT 'unknown',
+ source_reference TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(authority_kind IN ('provision','decision')),
+ CHECK(relation IN ('direct','analogous','distinguishing','contrary')),
+ CHECK(assessment_status IN ('candidate','reviewed','rejected')),
+ CHECK((authority_kind='provision' AND provision_id IS NOT NULL AND decision_id IS NULL)
+    OR (authority_kind='decision' AND decision_id IS NOT NULL AND provision_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_case_issue_authorities_issue
+ ON case_issue_authorities(issue_id,id);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
