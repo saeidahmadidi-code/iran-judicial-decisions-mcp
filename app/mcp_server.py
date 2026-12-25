@@ -9,7 +9,8 @@ from .decision_authority import record_decision_authority_review, get_decision_a
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
-    add_issue_element,link_fact_to_element,assess_issue_elements,\n    assess_case_evidence_conflicts,review_case_evidence_conflict)
+    add_issue_element,link_fact_to_element,assess_issue_elements,
+    assess_case_evidence_conflicts,review_case_evidence_conflict)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
