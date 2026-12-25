@@ -44,20 +44,20 @@ class CoreTests(unittest.TestCase):
         rid=save(rec)
         c=connect()
         c.execute("""UPDATE decisions SET authenticity_status='verified',legal_status='valid',
-                     binding_effect='persuasive',legal_basis='مبنای نمونه',
+                     binding_effect='persuasive',legal_basis='مبنای نمونه',verification_status='verified',
                      reviewed_fingerprint=source_fingerprint WHERE id=?""",(rid,))
         c.commit()
         c.close()
         save(rec)
         c=connect()
-        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis FROM decisions WHERE id=?",(rid,)).fetchone()
-        self.assertEqual(tuple(row),('verified','valid','persuasive','مبنای نمونه'))
+        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis,verification_status FROM decisions WHERE id=?",(rid,)).fetchone()
+        self.assertEqual(tuple(row),('verified','valid','persuasive','مبنای نمونه','verified'))
         c.close()
         changed=parse_decision('<html><body><main>متن تغییر یافته رأی با اطلاعات تازه و متفاوت.</main></body></html>',url)
         save(changed)
         c=connect()
-        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis,reviewed_fingerprint FROM decisions WHERE id=?",(rid,)).fetchone()
-        self.assertEqual(tuple(row),('unverified','unknown','unknown','',None))
+        row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis,reviewed_fingerprint,verification_status FROM decisions WHERE id=?",(rid,)).fetchone()
+        self.assertEqual(tuple(row),('unverified','unknown','unknown','',None,'unverified'))
         c.close()
 
     def test_legacy_database_is_migrated_without_data_loss(self):
