@@ -1,4 +1,4 @@
-import os, tempfile, unittest
+import os, sqlite3, tempfile, unittest
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
@@ -50,6 +50,26 @@ class CoreTests(unittest.TestCase):
         c=connect()
         row=c.execute("SELECT authenticity_status,legal_status,binding_effect,legal_basis FROM decisions WHERE id=?",(rid,)).fetchone()
         self.assertEqual(tuple(row),('verified','valid','persuasive','مبنای نمونه'))
+        c.close()
+
+    def test_legacy_database_is_migrated_without_data_loss(self):
+        c=sqlite3.connect(self.tmp)
+        c.execute("""CREATE TABLE decisions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, source_url TEXT NOT NULL UNIQUE,
+          source_site TEXT NOT NULL, source_record_id TEXT, title TEXT, decision_number TEXT,
+          case_number TEXT, decision_date TEXT, authority TEXT, branch TEXT, judge TEXT,
+          subject TEXT, group_name TEXT, decision_type TEXT NOT NULL DEFAULT 'unknown',
+          legal_citations TEXT, keywords TEXT, full_text TEXT NOT NULL, content_hash TEXT NOT NULL,
+          retrieved_at TEXT NOT NULL, verification_status TEXT NOT NULL DEFAULT 'unverified',
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        c.execute("""INSERT INTO decisions(source_url,source_site,full_text,content_hash,retrieved_at)
+                     VALUES('https://ara.jri.ac.ir/Judge/Text/9','ara.jri.ac.ir','متن قدیمی','hash','2026-12-25')""")
+        c.commit()
+        c.close()
+        from app.db import connect
+        c=connect()
+        row=c.execute("SELECT full_text,authenticity_status,legal_status,binding_effect FROM decisions WHERE id=1").fetchone()
+        self.assertEqual(tuple(row),('متن قدیمی','unverified','unknown','unknown'))
         c.close()
 
     def test_parse_rejects_non_official_host(self):
