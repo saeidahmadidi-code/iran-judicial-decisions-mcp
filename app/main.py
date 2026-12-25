@@ -422,6 +422,12 @@ def get_case_analysis_context_api(case_id:int,_=Depends(require_ingest_key)):
  if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
  return result
 
+@app.get("/cases/{case_id}/strategy-packet")
+def get_case_strategy_packet_api(case_id:int,_=Depends(require_ingest_key)):
+ result=build_case_analysis_context(case_id)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ return result
+
 @app.post("/cases/{case_id}/analysis-reports")
 def create_case_analysis_report_api(case_id:int,body:CaseAnalysisReportIn,_=Depends(require_ingest_key)):
  result=create_case_analysis_report(case_id,body.report_payload,body.report_type,
