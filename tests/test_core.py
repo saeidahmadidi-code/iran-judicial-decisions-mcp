@@ -1298,7 +1298,7 @@ class CoreTests(unittest.TestCase):
         verifier._get_jwks=AsyncMock(return_value={"keys":[jwk]})
         token=jwt.encode({"iss":"https://issuer.example","aud":"legal-mcp",
             "exp":int(time.time())+600,"sub":"user-1","client_id":"chatgpt-client",
-            "scope":"mcp:access cases:read"},private_key,algorithm="RS256",headers={"kid":"test-key"})
+            "resource":"https://mcp.example/mcp","scope":"mcp:access cases:read"},private_key,algorithm="RS256",headers={"kid":"test-key"})
         result=asyncio.run(verifier.verify_token(token))
         self.assertIsNotNone(result)
         self.assertEqual(result.client_id,"chatgpt-client")
@@ -1319,12 +1319,14 @@ class CoreTests(unittest.TestCase):
             required_scopes=["mcp:access","cases:read"])
         verifier._get_jwks=AsyncMock(return_value={"keys":[jwk]})
         base={"iss":"https://issuer.example","aud":"legal-mcp","exp":int(time.time())+600,
-              "sub":"user-1","scope":"mcp:access"}
+              "sub":"user-1","resource":"https://mcp.example/mcp","scope":"mcp:access"}
         wrong_aud=jwt.encode({**base,"aud":"other"},private_key,algorithm="RS256",headers={"kid":"test-key"})
         missing_scope=jwt.encode(base,private_key,algorithm="RS256",headers={"kid":"test-key"})
         expired=jwt.encode({**base,"exp":int(time.time())-600,"scope":"mcp:access cases:read"},
             private_key,algorithm="RS256",headers={"kid":"test-key"})
-        for token in (wrong_aud,missing_scope,expired):
+        missing_resource=jwt.encode({k:v for k,v in {**base,"scope":"mcp:access cases:read"}.items()
+            if k!="resource"},private_key,algorithm="RS256",headers={"kid":"test-key"})
+        for token in (wrong_aud,missing_scope,expired,missing_resource):
             self.assertIsNone(asyncio.run(verifier.verify_token(token)))
 
     def test_mcp_oauth_configuration_requires_complete_https_resource_settings(self):
