@@ -12,7 +12,7 @@ from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
     assess_case_evidence_conflicts,review_case_evidence_conflict,
-    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map)
+    add_case_argument,link_case_argument,review_case_argument,get_case_argument_map,\n    build_case_analysis_context,create_case_analysis_report,get_case_analysis_report,review_case_analysis_report)
 
 app=FastAPI(title="Iran Judicial Decisions API",version="0.3.0",description="بانک پژوهشی آرای قضایی ایران؛ اصالت، اعتبار و اثر حقوقی هر رأی مستقل از یکدیگر ثبت می‌شوند.")
 
@@ -139,6 +139,18 @@ class CaseArgumentReviewIn(BaseModel):
  disposition:Literal["upheld","revised","withdrawn","unresolved"]
  review_basis:str
  response:str=""
+
+
+class CaseAnalysisReportIn(BaseModel):
+ report_payload:dict
+ report_type:str="full_case_strategy"
+ scope:str="case"
+ issue_id:int|None=None
+ analysis_version:str="C-5.1"
+
+class CaseAnalysisReportReviewIn(BaseModel):
+ status:Literal["reviewed","final"]
+ review_basis:str
 
 def require_ingest_key(x_api_key:str|None=Header(default=None)):
  if not API_KEY:
@@ -370,6 +382,35 @@ def review_case_argument_api(argument_id:int,body:CaseArgumentReviewIn,_=Depends
 def get_case_argument_map_api(issue_id:int,_=Depends(require_ingest_key)):
  result=get_case_argument_map(issue_id)
  if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ return result
+
+
+@app.get("/cases/{case_id}/analysis-context")
+def get_case_analysis_context_api(case_id:int,_=Depends(require_ingest_key)):
+ result=build_case_analysis_context(case_id)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ return result
+
+@app.post("/cases/{case_id}/analysis-reports")
+def create_case_analysis_report_api(case_id:int,body:CaseAnalysisReportIn,_=Depends(require_ingest_key)):
+ result=create_case_analysis_report(case_id,body.report_payload,body.report_type,
+                                    body.scope,body.issue_id,body.analysis_version)
+ if result.get("status")=="case_not_found": raise HTTPException(404,"پرونده یافت نشد")
+ if result.get("status")=="issue_not_in_case": raise HTTPException(422,result)
+ if result.get("status")!="analysis_report_created": raise HTTPException(422,result)
+ return result
+
+@app.get("/cases/analysis-reports/{report_id}")
+def get_case_analysis_report_api(report_id:int,_=Depends(require_ingest_key)):
+ result=get_case_analysis_report(report_id)
+ if result.get("status")=="analysis_report_not_found": raise HTTPException(404,"گزارش یافت نشد")
+ return result
+
+@app.post("/cases/analysis-reports/{report_id}/review")
+def review_case_analysis_report_api(report_id:int,body:CaseAnalysisReportReviewIn,_=Depends(require_ingest_key)):
+ result=review_case_analysis_report(report_id,body.status,body.review_basis)
+ if result.get("status")=="analysis_report_not_found": raise HTTPException(404,"گزارش یافت نشد")
+ if result.get("status")!="analysis_report_reviewed": raise HTTPException(422,result)
  return result
 
 @app.get("/cases/{case_id}")
