@@ -69,7 +69,7 @@ class JWKSJWTTokenVerifier(TokenVerifier):
             return AccessToken(token=token,client_id=str(client_id),scopes=scopes,
                 expires_at=int(claims["exp"]),resource=self.resource_url,
                 subject=claims.get("sub"),claims=claims)
-        except (jwt.InvalidTokenError,httpx.HTTPError,ValueError,TypeError,KeyError):
+        except (jwt.PyJWTError,httpx.HTTPError,ValueError,TypeError,KeyError):
             return None
 
 def build_mcp_oauth_config(environ=None):
