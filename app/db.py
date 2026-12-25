@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS decision_references (
  reference_number TEXT NOT NULL,
  reference_suffix TEXT NOT NULL DEFAULT '',
  law_name TEXT NOT NULL DEFAULT '',
+ canonical_law_title TEXT NOT NULL DEFAULT '',
+ law_match_status TEXT NOT NULL DEFAULT 'unresolved',
+ law_match_method TEXT NOT NULL DEFAULT 'none',
+ law_source_status TEXT NOT NULL DEFAULT 'not_verified',
+ law_catalog_version TEXT NOT NULL DEFAULT '',
  citation_text TEXT NOT NULL,
  context TEXT NOT NULL DEFAULT '',
  UNIQUE(decision_id,reference_type,reference_number,reference_suffix,law_name)
@@ -58,6 +63,14 @@ CREATE TRIGGER IF NOT EXISTS decisions_au AFTER UPDATE ON decisions BEGIN
 END;
 '''
 
+REFERENCE_MIGRATIONS = {
+ "canonical_law_title": "TEXT NOT NULL DEFAULT ''",
+ "law_match_status": "TEXT NOT NULL DEFAULT 'unresolved'",
+ "law_match_method": "TEXT NOT NULL DEFAULT 'none'",
+ "law_source_status": "TEXT NOT NULL DEFAULT 'not_verified'",
+ "law_catalog_version": "TEXT NOT NULL DEFAULT ''",
+}
+
 MIGRATIONS = {
  "authenticity_status": "TEXT NOT NULL DEFAULT 'unverified'",
  "legal_status": "TEXT NOT NULL DEFAULT 'unknown'",
@@ -74,6 +87,10 @@ def connect():
  c = sqlite3.connect(path)
  c.row_factory = sqlite3.Row
  c.executescript(SCHEMA)
+ existing_refs = {row["name"] for row in c.execute("PRAGMA table_info(decision_references)")}
+ for name, definition in REFERENCE_MIGRATIONS.items():
+  if name not in existing_refs:
+   c.execute(f"ALTER TABLE decision_references ADD COLUMN {name} {definition}")
  existing = {row["name"] for row in c.execute("PRAGMA table_info(decisions)")}
  for name, definition in MIGRATIONS.items():
   if name not in existing:
