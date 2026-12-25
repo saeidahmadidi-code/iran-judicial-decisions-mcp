@@ -154,7 +154,8 @@ def list_issue_authorities(issue_id: int) -> dict:
                 ).fetchone()
                 item["current_authority_review"] = dict(review) if review else None
                 item["stale"] = current != item["source_fingerprint"] or (
-                    review is None or review["decision_fingerprint"] != current
+                    item["assessment_status"] == "reviewed" and
+                    (review is None or review["decision_fingerprint"] != current)
                 )
             else:
                 version = c.execute(
