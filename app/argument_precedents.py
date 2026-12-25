@@ -111,7 +111,8 @@ def list_argument_precedents(argument_id: int) -> dict:
                    ORDER BY reviewed_at DESC,id DESC LIMIT 1""",(item["decision_id"],)
             ).fetchone()
             item["authority_review_current"]=bool(
-                current and current["assessment_status"]=="verified"
+                item["authenticity_status"]=="verified"
+                and current and current["assessment_status"]=="verified"
                 and current["decision_fingerprint"]==(item["current_fingerprint"] or "")
                 and current["official_effect_source"]
             )
