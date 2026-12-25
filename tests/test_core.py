@@ -1,4 +1,5 @@
 import os, sqlite3, tempfile, unittest
+from unittest.mock import patch
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
@@ -114,6 +115,16 @@ class CoreTests(unittest.TestCase):
         from app.ingest import parse_decision
         with self.assertRaises(ValueError):
             parse_decision('<p>sample</p>','https://evil.example/Judge/Text/1')
+
+
+    def test_ingest_does_not_follow_unvalidated_redirects(self):
+        from app.ingest import ingest_url
+        class Redirect:
+            status_code=302
+        with patch('app.ingest.requests.get',return_value=Redirect()) as mocked:
+            with self.assertRaisesRegex(ValueError,'تغییرمسیر'):
+                ingest_url('https://ara.jri.ac.ir/Judge/Text/126')
+        self.assertFalse(mocked.call_args.kwargs['allow_redirects'])
 
     def test_source_host_allowlist(self):
         from app.ingest import ingest_url
