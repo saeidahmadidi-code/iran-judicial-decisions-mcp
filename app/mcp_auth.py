@@ -56,7 +56,9 @@ class JWKSJWTTokenVerifier(TokenVerifier):
             key=jwt.PyJWK.from_dict(matching[0],algorithm="RS256").key
             claims=jwt.decode(token,key,algorithms=["RS256"],issuer=self.issuer,
                 audience=self.audience,options={"require":["exp","iss","aud"]},leeway=30)
-            raw=claims.get("scope",claims.get("scp",[]))
+            # Auth0 RBAC access tokens may expose granted permissions in
+            # the "permissions" array instead of an OAuth "scope" string.
+            raw=claims.get("scope",claims.get("scp",claims.get("permissions",[])))
             if isinstance(raw,str):
                 scopes=raw.split()
             elif isinstance(raw,list) and all(isinstance(x,str) for x in raw):
