@@ -1283,55 +1283,63 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(context["source_coverage"]["fact_count"],0)
 
 
-    def test_mcp_bearer_auth_rejects_missing_or_wrong_token(self):
-        import asyncio
-        from app.mcp_auth import MCPBearerAuthMiddleware
-        called=[]
-        async def app(scope,receive,send):
-            called.append(True)
-        middleware=MCPBearerAuthMiddleware(app,"a"*40)
-        async def invoke(headers):
-            messages=[]
-            async def receive():
-                return {"type":"http.request","body":b"","more_body":False}
-            async def send(message):
-                messages.append(message)
-            scope={"type":"http","method":"POST","path":"/mcp","headers":headers}
-            await middleware(scope,receive,send)
-            return messages
-        missing=asyncio.run(invoke([]))
-        wrong=asyncio.run(invoke([(b"authorization",b"Bearer wrong")]))
-        self.assertEqual(missing[0]["status"],401)
-        self.assertEqual(wrong[0]["status"],401)
-        self.assertEqual(called,[])
+    def test_mcp_oauth_jwt_verifier_accepts_valid_token_and_required_scope(self):
+        import asyncio, json, time
+        from unittest.mock import AsyncMock
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from app.mcp_auth import JWKSJWTTokenVerifier
+        private_key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+        jwk=json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+        jwk.update({"kid":"test-key","alg":"RS256","use":"sig"})
+        verifier=JWKSJWTTokenVerifier(issuer="https://issuer.example",audience="legal-mcp",
+            jwks_url="https://issuer.example/jwks",resource_url="https://mcp.example/mcp",
+            required_scopes=["mcp:access","cases:read"])
+        verifier._get_jwks=AsyncMock(return_value={"keys":[jwk]})
+        token=jwt.encode({"iss":"https://issuer.example","aud":"legal-mcp",
+            "exp":int(time.time())+600,"sub":"user-1","client_id":"chatgpt-client",
+            "scope":"mcp:access cases:read"},private_key,algorithm="RS256",headers={"kid":"test-key"})
+        result=asyncio.run(verifier.verify_token(token))
+        self.assertIsNotNone(result)
+        self.assertEqual(result.client_id,"chatgpt-client")
+        self.assertEqual(result.resource,"https://mcp.example/mcp")
+        self.assertEqual(set(result.scopes),{"mcp:access","cases:read"})
 
-    def test_mcp_bearer_auth_accepts_valid_token_and_bypasses_other_routes(self):
-        import asyncio
-        from app.mcp_auth import MCPBearerAuthMiddleware
-        called=[]
-        async def app(scope,receive,send):
-            called.append(scope["path"])
-            await send({"type":"http.response.start","status":204,"headers":[]})
-            await send({"type":"http.response.body","body":b""})
-        middleware=MCPBearerAuthMiddleware(app,"b"*40)
-        async def invoke(path,headers):
-            messages=[]
-            async def receive():
-                return {"type":"http.request","body":b"","more_body":False}
-            async def send(message):
-                messages.append(message)
-            await middleware({"type":"http","method":"POST","path":path,"headers":headers},receive,send)
-            return messages
-        valid=asyncio.run(invoke("/mcp",[(b"authorization",b"Bearer "+b"b"*40)]))
-        other=asyncio.run(invoke("/health",[]))
-        self.assertEqual(valid[0]["status"],204)
-        self.assertEqual(other[0]["status"],204)
-        self.assertEqual(called,["/mcp","/health"])
+    def test_mcp_oauth_jwt_verifier_rejects_wrong_audience_missing_scope_and_expired_token(self):
+        import asyncio, json, time
+        from unittest.mock import AsyncMock
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from app.mcp_auth import JWKSJWTTokenVerifier
+        private_key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+        jwk=json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+        jwk.update({"kid":"test-key","alg":"RS256","use":"sig"})
+        verifier=JWKSJWTTokenVerifier(issuer="https://issuer.example",audience="legal-mcp",
+            jwks_url="https://issuer.example/jwks",resource_url="https://mcp.example/mcp",
+            required_scopes=["mcp:access","cases:read"])
+        verifier._get_jwks=AsyncMock(return_value={"keys":[jwk]})
+        base={"iss":"https://issuer.example","aud":"legal-mcp","exp":int(time.time())+600,
+              "sub":"user-1","scope":"mcp:access"}
+        wrong_aud=jwt.encode({**base,"aud":"other"},private_key,algorithm="RS256",headers={"kid":"test-key"})
+        missing_scope=jwt.encode(base,private_key,algorithm="RS256",headers={"kid":"test-key"})
+        expired=jwt.encode({**base,"exp":int(time.time())-600,"scope":"mcp:access cases:read"},
+            private_key,algorithm="RS256",headers={"kid":"test-key"})
+        for token in (wrong_aud,missing_scope,expired):
+            self.assertIsNone(asyncio.run(verifier.verify_token(token)))
 
-    def test_mcp_bearer_auth_requires_long_secret(self):
-        from app.mcp_auth import MCPBearerAuthMiddleware
+    def test_mcp_oauth_configuration_requires_complete_https_resource_settings(self):
+        from app.mcp_auth import build_mcp_oauth_config
         with self.assertRaises(ValueError):
-            MCPBearerAuthMiddleware(lambda *args:None,"short")
+            build_mcp_oauth_config({"MCP_OAUTH_ISSUER_URL":"https://issuer.example"})
+        verifier,settings=build_mcp_oauth_config({
+            "MCP_OAUTH_ISSUER_URL":"https://issuer.example",
+            "MCP_OAUTH_AUDIENCE":"legal-mcp",
+            "MCP_OAUTH_JWKS_URL":"https://issuer.example/.well-known/jwks.json",
+            "MCP_OAUTH_RESOURCE_URL":"https://mcp.example/mcp",
+            "MCP_OAUTH_REQUIRED_SCOPES":"mcp:access cases:read"})
+        self.assertIsNotNone(verifier)
+        self.assertEqual(settings.required_scopes,["mcp:access","cases:read"])
+        self.assertFalse(settings.validate_token_resource)
 
 if __name__ == '__main__':
     unittest.main()
