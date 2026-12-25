@@ -815,6 +815,22 @@ class CoreTests(unittest.TestCase):
                                  status="supported")
         self.assertEqual(result["status"],"supported_argument_requires_reasoning_and_basis")
 
+
+    def test_analysis_report_items_require_status_and_source_references(self):
+        from app.case_dossier import create_case,create_case_analysis_report
+        cid=create_case("پرونده برچسب‌گذاری گزارش")["case_id"]
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        payload["facts"]=[{"proposition":"واقعه ادعایی"}]
+        missing_status=create_case_analysis_report(cid,payload)
+        self.assertEqual(missing_status["status"],"report_item_status_required")
+        payload["facts"]=[{"proposition":"واقعه ادعایی","status":"candidate"}]
+        missing_refs=create_case_analysis_report(cid,payload)
+        self.assertEqual(missing_refs["status"],"report_item_source_refs_required")
+        payload["facts"]=[{"proposition":"واقعه ادعایی","status":"candidate","source_refs":["سند شماره ۱"]}]
+        saved=create_case_analysis_report(cid,payload)
+        self.assertEqual(saved["status"],"analysis_report_created")
+
 if __name__ == '__main__':
     unittest.main()
 
