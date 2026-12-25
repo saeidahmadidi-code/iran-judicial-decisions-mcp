@@ -1,58 +1,68 @@
-# اتصال هماهنگ‌کننده حقوقی به ChatGPT
+# اتصال OAuth 2.1 هماهنگ‌کننده حقوقی به ChatGPT
 
-## وضعیت واقعی اتصال
+## معماری احراز هویت
 
-این مخزن اکنون یک MCP server با Streamable HTTP و endpoint پیش‌فرض `/mcp` دارد. ابزارهای گردش‌کار دوگذر در `app/mcp_server.py` ثبت شده‌اند و دستورهای هماهنگی سراسری سرور نیز به‌روزرسانی شده‌اند.
+MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربندی می‌شود؛ خود این سرویس کاربر را وارد حساب نمی‌کند و access token صادر نمی‌کند. یک Authorization Server / Identity Provider مستقل باید کاربر را احراز هویت کند و access token امضاشده صادر نماید.
 
-با این حال، «وجود MCP server» مساوی «اتصال به حساب ChatGPT» نیست. اتصال به یک میزبان سازگار با MCP نیاز دارد که بتواند ابزارهای سرور را کشف و فراخوانی کند.
+- Authorization Server: ورود کاربر، رضایت، صدور و تمدید token.
+- MCP Resource Server: اعتبارسنجی امضای token، issuer، audience، انقضا و scope.
+- ChatGPT: کشف metadata، اجرای Authorization Code + PKCE و ارسال Bearer access token.
 
-### محدودیت حساب و دستگاه
-
-طبق مستندات رسمی فعلی OpenAI، اتصال سفارشی MCP در ChatGPT برای حساب‌ها/فضاهای کاری Business و Enterprise/Edu ارائه شده است؛ اتصال مستقیم سفارشی از اپ موبایل ChatGPT نیز پشتیبانی نمی‌شود. بنابراین با حساب Free و اپ Android فعلی، نمی‌توان این MCP را مستقیماً به همین گفت‌وگو متصل کرد. این محدودیت با تغییر کد مخزن یا افزودن کلید API رایگان برطرف نمی‌شود.
-
-منابع رسمی:
+منابع فنی:
+- https://py.sdk.modelcontextprotocol.io/run/authorization/
+- https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/src/mcp/server/auth/provider.py
 - https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
-- https://developers.openai.com/plugins/deploy/connect-chatgpt
-- https://learn.chatgpt.com/docs/extend/mcp
 
-## قرارداد اجرای تحلیل دوگذر در میزبان MCP
+## پیاده‌سازی انجام‌شده
 
-سرور دستورهای هماهنگی را در فیلد `instructions` ارائه می‌کند. میزبان باید برای هر پرونده این توالی را اجرا کند:
+- حذف middleware مبتنی بر کلید ثابت MCP_API_KEY از مسیر MCP HTTP.
+- استفاده از TokenVerifier و AuthSettings داخلی MCP Python SDK.
+- اعتبارسنجی JWT با الگوریتم محدود RS256 و کلید عمومی دریافت‌شده از JWKS.
+- کنترل iss، aud، exp، kid و scopeهای الزامی؛ توکن منقضی، با audience نادرست یا scope ناکافی رد می‌شود.
+- کش JWKS، timeout شبکه و عدم دنبال‌کردن redirect.
+- فعال‌سازی Protected Resource Metadata در مسیر استاندارد SDK.
+- حفظ transport محلی stdio بدون نیاز به OAuth.
+- راه‌اندازی Streamable HTTP بدون تنظیم کامل OAuth متوقف می‌شود؛ fail-closed.
 
-1. `start_two_pass_legal_analysis_tool(case_id, issue_id, instructions)`
-   - بسته پرونده و `source_reference_manifest` را دریافت کند.
-   - تحلیلگر اول را فقط بر پایه همین بسته اجرا کند.
-2. `submit_primary_legal_analysis_tool(session_id, analysis_payload_json)`
-   - خروجی ساختاریافته تحلیل اول را ثبت کند.
-   - دستور بازبین و manifest را از پاسخ دریافت کند.
-3. بازبین در فراخوانی جداگانه مدل، تحلیل اول و بسته منابع را نقادانه ارزیابی کند.
-4. `submit_adversarial_legal_review_tool(session_id, review_payload_json)`
-   - یافته‌های بازبین را با شدت، چالش و شناسه منابع ثبت کند.
-5. تحلیلگر، گزارش را اصلاح و به تک‌تک یافته‌ها پاسخ دهد.
-6. `complete_two_pass_legal_analysis_tool(session_id, revised_payload_json, review_responses_json)`
-   - گزارش اصلاح‌شده را ثبت کند. گزارش در وضعیت `draft` باقی می‌ماند.
-7. `get_two_pass_legal_analysis_session_tool(session_id)`
-   - وضعیت نهایی و stale بودن جلسه را کنترل کند.
+## متغیرهای محیطی لازم
 
-میزبان نباید مرحله بازبینی را حذف کند یا از خروجی مرحله اول مستقیماً گزارش نهایی بسازد. اگر داده پرونده تغییر کند، جلسه stale شود یا blocker حل‌نشده باقی بماند، باید از اعلام نتیجه قطعی خودداری کند.
+این مقادیر فقط در secret/environment settings میزبان ثبت شوند و هرگز در Git یا پیام گفتگو قرار نگیرند:
 
-## الزامات پیش از اتصال عملیاتی
+| متغیر | کاربرد |
+|---|---|
+| MCP_OAUTH_ISSUER_URL | issuer دقیق Authorization Server؛ باید با claim iss توکن یکسان باشد |
+| MCP_OAUTH_AUDIENCE | audience مورد انتظار در access token |
+| MCP_OAUTH_JWKS_URL | نشانی HTTPS مجموعه کلیدهای عمومی امضای issuer |
+| MCP_OAUTH_RESOURCE_URL | نشانی عمومی دقیق endpoint، مانند https://host.example/mcp |
+| MCP_OAUTH_REQUIRED_SCOPES | scopeهای لازم با فاصله؛ پیش‌فرض mcp:access |
 
-**احراز هویت Bearer برای endpoint MCP پیاده‌سازی شده است، اما استقرار عمومی هنوز مجاز/آماده تلقی نمی‌شود تا HTTPS و secret محیط اجرا تنظیم و تست اتصال کامل انجام شود.** انتقال Streamable HTTP اکنون به متغیر مستقل `MCP_API_KEY` با حداقل ۳۲ نویسه نیاز دارد؛ درخواست‌های بدون `Authorization: Bearer <token>` معتبر با پاسخ 401 رد می‌شوند. این کلید از `API_KEY` مربوط به REST جداست.
+مقادیر issuer، audience و JWKS باید از مستندات رسمی همان Identity Provider اخذ شوند؛ مقدار نمونه یا حدسی را در محیط عملیاتی وارد نکنید. Audience باید دقیقاً با claim توکن صادرشده مطابقت داشته باشد. Resource URL باید همان URL عمومی باشد که ChatGPT به آن متصل می‌شود.
 
-برای راه‌اندازی HTTP:
+## شرایط انتخاب Identity Provider
 
-1. یک secret تصادفی حداقل ۳۲ نویسه‌ای بسازید؛ برای نمونه `openssl rand -hex 32`.
-2. آن را فقط در secretهای محیط اجرا با نام `MCP_API_KEY` قرار دهید؛ هرگز در کد، مخزن Git، فایل نمونه یا متن گفتگو ثبت نکنید.
-3. endpoint را فقط پشت HTTPS منتشر کنید و در سمت ChatGPT همان روش Bearer را انتخاب کنید.
-4. آزمون کنید که درخواست بدون توکن و با توکن نادرست 401 می‌گیرد و درخواست دارای توکن صحیح به ابزار می‌رسد.
+برای اتصال ChatGPT، ارائه‌دهنده هویت باید دست‌کم این قابلیت‌ها را داشته باشد:
 
-این middleware فقط مسیر `/mcp` و زیرمسیرهای آن را محافظت می‌کند؛ مسیرهای دیگر برنامه تحت این middleware نیستند. احراز هویت Bearer ثابت، جایگزین کامل OAuth سازمانی یا کنترل دسترسی چندکاربره نیست. برای داده‌های محرمانه پرونده، دسترسی به secret و پایگاه داده نیز باید محدود و پشتیبان‌گیری امن شود.
+1. OAuth 2.1 Authorization Code با PKCE (S256).
+2. metadata استاندارد Authorization Server و endpointهای مجاز.
+3. ثبت پویا یا روش ثبت client مورد قبول ChatGPT.
+4. صدور JWT access token با امضای RS256 و انتشار JWKS.
+5. امکان تعیین audience و scope اختصاصی برای این MCP.
 
-## مسیر بدون هزینه تا زمان فراهم شدن اتصال
+صرف پشتیبانی از ورود با Google یا صدور ID token کافی نیست؛ باید access token قابل اعتبارسنجی برای audience این resource server صادر شود. ID token را نباید به‌جای access token پذیرفت.
 
-- کد و آزمون‌های MCP را در همین مخزن نگهداری و توسعه دهید.
-- از بسته JSON پرونده و گزارش ساختاریافته به‌عنوان پل دستی استفاده کنید: بسته پرونده در ChatGPT تحلیل می‌شود و خروجی ساختاریافته در جلسه MCP ثبت می‌گردد.
-- هیچ API پولی مدل زبانی در این معماری لازم نیست؛ اما اجرای دو مرحله خودکار در میزبان مستلزم پشتیبانی همان میزبان از MCP و دسترسی حساب به قابلیت اتصال است.
+## اجرای محلی و عملیاتی
 
-این سند ادعای اتصال زنده، استقرار عمومی یا اجرای خودکار در حساب Free را مطرح نمی‌کند.
+- اجرای stdio همچنان بدون OAuth است.
+- اجرای Streamable HTTP بدون چهار متغیر اصلی OAuth عمداً با خطا متوقف می‌شود.
+- endpoint باید فقط از طریق HTTPS عمومی منتشر شود.
+- قبل از استفاده واقعی باید جریان ورود ChatGPT، کشف metadata، صدور token، رد token نامعتبر و دسترسی scopeها end-to-end آزمایش شود.
+- کد حاضر Authorization Server را پیاده‌سازی نمی‌کند و به‌تنهایی صفحه ورود یا صدور token ایجاد نمی‌کند؛ انتخاب و پیکربندی IdP مرحله بعدی است.
+- این پیاده‌سازی API پولی مدل زبانی لازم ندارد؛ هزینه احتمالی فقط به سرویس میزبانی یا IdP انتخابی وابسته است.
+
+## وضعیت حساب ChatGPT
+
+اتصال سفارشی MCP در ChatGPT تابع شرایط پلن و فضای کاری OpenAI است. طبق راهنمای رسمی، این قابلیت برای Business و Enterprise/Edu عرضه شده و از اپ موبایل پشتیبانی نمی‌شود. بنابراین پیاده‌سازی OAuth، محدودیت حساب Free یا اپ Android را برطرف نمی‌کند؛ فقط سرور را از نظر پروتکل برای اتصال مجاز آماده می‌سازد.
+
+## گردش‌کار تحلیل دوگذر
+
+پس از اتصال میزبان سازگار با MCP، ترتیب ابزارها همان است: شروع جلسه، تحلیل اولیه، بازبینی خصمانه در فراخوانی جداگانه، پاسخ به یافته‌ها، تکمیل و کنترل stale بودن جلسه. سرور خودش مدل زبانی را فراخوانی نمی‌کند و گزارش را بدون بازبینی انسانی final نمی‌کند.
