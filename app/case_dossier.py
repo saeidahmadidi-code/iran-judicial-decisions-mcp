@@ -503,7 +503,10 @@ def create_case_analysis_report(case_id:int, report_payload:dict,
             if item.get("status") not in {"supported","unverified","candidate"}:
                 return {"status":"report_item_status_required","section":section,"index":index,
                         "allowed":["supported","unverified","candidate"]}
-            if not isinstance(item.get("source_refs"),list):
+            if not isinstance(item.get("proposition"),str) or not item.get("proposition").strip():
+                return {"status":"report_item_proposition_required","section":section,"index":index}
+            refs=item.get("source_refs")
+            if not isinstance(refs,list) or not refs or any(not isinstance(ref,str) or not ref.strip() for ref in refs):
                 return {"status":"report_item_source_refs_required","section":section,"index":index}
     if not analysis_version.strip() or not report_type.strip() or not scope.strip():
         return {"status":"report_metadata_required"}
