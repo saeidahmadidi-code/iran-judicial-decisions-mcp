@@ -254,5 +254,60 @@ class CoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ingest_url('https://example.com/a')
 
+
+    def test_temporal_law_resolver_requires_verified_source_and_dates(self):
+        from app.db import connect
+        from app.legal_instruments import resolve_applicable_law, get_legal_provision
+        c=connect()
+        cur=c.execute("""INSERT INTO legal_instruments(canonical_title,official_title,instrument_type)
+                         VALUES('قانون نمونه','قانون نمونه','law')""")
+        instrument_id=cur.lastrowid
+        cur=c.execute("""INSERT INTO legal_instrument_versions
+            (instrument_id,version_label,full_text,effective_from,source_url,
+             authenticity_status,temporal_evidence_status)
+            VALUES(?,?,?,?,?,?,?)""",
+            (instrument_id,'نسخه اول','متن ماده ۱','1400-01-01',
+             'https://official.example/law/1','unverified','unknown'))
+        version_id=cur.lastrowid
+        c.execute("""INSERT INTO legal_provisions
+            (version_id,provision_type,provision_number,provision_text)
+            VALUES(?,?,?,?)""",(version_id,'ماده','1','متن ماده یک'))
+        c.commit()
+        c.close()
+        unresolved=resolve_applicable_law(instrument_id,'1402-01-01')
+        self.assertEqual(unresolved['status'],'insufficient_temporal_evidence')
+        c=connect()
+        c.execute("""UPDATE legal_instrument_versions SET authenticity_status='verified',
+                     temporal_evidence_status='verified',source_verified_at='2026-12-25T00:00:00Z'
+                     WHERE id=?""",(version_id,))
+        c.commit()
+        c.close()
+        resolved=resolve_applicable_law(instrument_id,'1402-01-01')
+        self.assertEqual(resolved['status'],'resolved')
+        self.assertEqual(resolved['version']['id'],version_id)
+        provision=get_legal_provision(instrument_id,'1')
+        self.assertEqual(provision['count'],1)
+        self.assertEqual(provision['items'][0]['provision_text'],'متن ماده یک')
+
+    def test_temporal_resolver_rejects_overlapping_verified_versions(self):
+        from app.db import connect
+        from app.legal_instruments import resolve_applicable_law
+        c=connect()
+        instrument_id=c.execute("""INSERT INTO legal_instruments(canonical_title)
+                                   VALUES('قانون هم‌پوشان')""").lastrowid
+        for label,start,end in [('الف','1400-01-01','1405-01-01'),
+                                ('ب','1403-01-01',None)]:
+            c.execute("""INSERT INTO legal_instrument_versions
+                (instrument_id,version_label,effective_from,valid_to,source_url,
+                 source_verified_at,authenticity_status,temporal_evidence_status)
+                VALUES(?,?,?,?,?,?,?,?)""",
+                (instrument_id,label,start,end,'https://official.example/x',
+                 '2026-12-25T00:00:00Z','verified','verified'))
+        c.commit()
+        c.close()
+        result=resolve_applicable_law(instrument_id,'1404-01-01')
+        self.assertEqual(result['status'],'ambiguous_temporal_evidence')
+        self.assertEqual(result['candidate_versions'],2)
+
 if __name__ == '__main__':
     unittest.main()
