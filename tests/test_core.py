@@ -309,5 +309,30 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(result['status'],'ambiguous_temporal_evidence')
         self.assertEqual(result['candidate_versions'],2)
 
+    def test_jalali_date_normalization_preserves_source_and_converts_digits(self):
+        from app.legal_dates import normalize_legal_date
+        result = normalize_legal_date("۱۴۰۳/۰۱/۰۱", "jalali")
+        self.assertEqual(result["source_date_original"], "۱۴۰۳/۰۱/۰۱")
+        self.assertEqual(result["source_calendar"], "jalali")
+        self.assertEqual(result["normalized_gregorian"], "2024-03-20")
+
+    def test_gregorian_date_normalization_is_explicit(self):
+        from app.legal_dates import normalize_legal_date
+        result = normalize_legal_date("2024-03-20", "gregorian")
+        self.assertEqual(result["normalized_gregorian"], "2024-03-20")
+        with self.assertRaises(ValueError):
+            normalize_legal_date("2024-02-30", "gregorian")
+
+    def test_legal_date_metadata_columns_are_migrated(self):
+        from app.db import connect
+        c = connect()
+        legal = {x["name"] for x in c.execute("PRAGMA table_info(legal_instruments)")}
+        versions = {x["name"] for x in c.execute("PRAGMA table_info(legal_instrument_versions)")}
+        self.assertTrue({"date_calendar", "adopted_date_original", "published_date_original",
+                         "effective_date_original"}.issubset(legal))
+        self.assertTrue({"date_calendar", "valid_from_original", "valid_to_original",
+                         "effective_from_original", "published_at_original"}.issubset(versions))
+        c.close()
+
 if __name__ == '__main__':
     unittest.main()
