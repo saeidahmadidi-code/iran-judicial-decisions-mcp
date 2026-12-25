@@ -647,5 +647,58 @@ class CoreTests(unittest.TestCase):
         result=record_burden_assessment(b,"خوانده","اثبات دفاع","مبنای قانونی",issue)
         self.assertEqual(result["status"],"cross_case_issue_not_allowed")
 
+
+    def test_issue_element_maps_supporting_and_contradicting_facts_without_deciding_sufficiency(self):
+        from app.case_dossier import (create_case,add_case_issue,add_case_fact,
+            add_case_evidence,link_fact_evidence,add_issue_element,link_fact_to_element,
+            assess_issue_elements)
+        cid=create_case("پرونده ارکان")["case_id"]
+        issue=add_case_issue(cid,"مطالبه ثمن","آیا ارکان استحقاق ثمن فراهم است؟","candidate","مبنای قانونی نیازمند تطبیق")
+        f1=add_case_fact(cid,"خوانده دریافت کالا را تأیید کرده است.","admitted","admission")
+        f2=add_case_fact(cid,"خوانده مدعی فسخ پیش از تحویل است.","disputed","party_assertion")
+        ev=add_case_evidence(cid,"document","رسید تحویل")
+        link_fact_evidence(f1["fact_id"],ev["evidence_id"],"supports","رسید مؤید تحویل است")
+        element=add_issue_element(issue["issue_id"],"تحویل موضوع قرارداد","constituent","مبنای قانونی")
+        link_fact_to_element(element["element_id"],f1["fact_id"],"supports","اقرار به دریافت")
+        link_fact_to_element(element["element_id"],f2["fact_id"],"contradicts","ادعای دفاعی")
+        result=assess_issue_elements(issue["issue_id"])
+        item=result["elements"][0]
+        self.assertEqual(item["supporting_fact_count"],1)
+        self.assertEqual(item["contradicting_fact_count"],1)
+        self.assertEqual(item["admitted_or_established_support_count"],1)
+        self.assertIn("کفایت دلیل",item["evidentiary_warning"])
+        self.assertIn("به معنی اثبات قضایی عنصر نیست",result["notice"])
+
+    def test_issue_element_review_requires_basis_and_rejects_unfounded_verified_state(self):
+        from app.case_dossier import create_case,add_case_issue,add_issue_element
+        cid=create_case("پرونده بازبینی رکن")["case_id"]
+        issue=add_case_issue(cid,"دفاع","آیا دفاع وارد است؟")
+        missing=add_issue_element(issue["issue_id"],"وجود شرط قراردادی",
+                                  assessment_status="reviewed_met",legal_basis="مبنای قانونی")
+        self.assertEqual(missing["status"],"review_basis_required")
+        no_law=add_issue_element(issue["issue_id"],"وجود شرط قراردادی",
+                                 assessment_status="provisionally_met")
+        self.assertEqual(no_law["status"],"element_assessment_requires_legal_basis")
+
+    def test_issue_element_cannot_link_fact_from_another_case(self):
+        from app.case_dossier import create_case,add_case_issue,add_case_fact,add_issue_element,link_fact_to_element
+        first=create_case("پرونده نخست")["case_id"]
+        second=create_case("پرونده دوم")["case_id"]
+        issue=add_case_issue(first,"خواسته","پرسش حقوقی")
+        element=add_issue_element(issue["issue_id"],"رکن")
+        fact=add_case_fact(second,"واقعه پرونده دیگر")
+        result=link_fact_to_element(element["element_id"],fact["fact_id"],"supports")
+        self.assertEqual(result["status"],"cross_case_element_link_not_allowed")
+
+    def test_issue_element_assessment_flags_unmapped_elements(self):
+        from app.case_dossier import create_case,add_case_issue,add_issue_element,assess_issue_elements
+        cid=create_case("پرونده رکن مفقود")["case_id"]
+        issue=add_case_issue(cid,"خواسته","سؤال")
+        add_issue_element(issue["issue_id"],"رکن نخست")
+        add_issue_element(issue["issue_id"],"رکن دوم")
+        result=assess_issue_elements(issue["issue_id"])
+        self.assertEqual(result["element_count"],2)
+        self.assertEqual(result["unmapped_element_count"],2)
+
 if __name__ == '__main__':
     unittest.main()
