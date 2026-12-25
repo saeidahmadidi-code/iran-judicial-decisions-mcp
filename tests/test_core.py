@@ -716,7 +716,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(pair["review_status"],"pending_review")
         self.assertEqual(pair["supporting_authenticity"],"verified")
         self.assertEqual(pair["contradicting_authenticity"],"unverified")
-        self.assertIn("درباره صدق واقعه",result["notice"])
+        self.assertIn("درباره صدق واقعه",pair["warning"])
 
     def test_evidence_conflict_review_requires_reasoning_and_review_basis(self):
         from app.case_dossier import (create_case,add_case_fact,add_case_evidence,
