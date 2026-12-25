@@ -1,6 +1,5 @@
 """Auditable amendment history and provision-level text comparison."""
 import difflib
-import hashlib
 from datetime import datetime, timezone
 from .db import connect
 from .legal_dates import normalize_legal_date
@@ -64,10 +63,13 @@ def review_amendment_event(event_id: int, authenticity_status: str,
         return {"status": "review_basis_required"}
     c = connect()
     try:
-        row = c.execute("SELECT id,source_url,source_authority FROM legal_amendment_events WHERE id=?",
+        row = c.execute("SELECT id,source_url,source_authority,effective_date FROM legal_amendment_events WHERE id=?",
                         (event_id,)).fetchone()
         if not row:
             return {"status": "not_found", "event_id": event_id}
+        if temporal_evidence_status == "verified" and not row["effective_date"]:
+            return {"status": "effective_date_evidence_required",
+                    "notice": "بدون تاریخ اثرگذاری ثبت‌شده، تأیید ادله زمانی مجاز نیست."}
         verified_at = (datetime.now(timezone.utc).isoformat()
                        if authenticity_status == "verified" and temporal_evidence_status == "verified"
                        else None)
@@ -97,7 +99,7 @@ def list_amendment_events(instrument_id: int, include_unverified: bool = True) -
 def compare_legal_provisions(prior_provision_id: int, resulting_provision_id: int) -> dict:
     c = connect()
     try:
-        rows = c.execute("""SELECT p.id,p.provision_type,p.provision_number,p.provision_suffix,
+        rows = c.execute("""SELECT p.id,v.instrument_id,p.provision_type,p.provision_number,p.provision_suffix,
                    p.provision_text,p.text_fingerprint,v.version_label,v.effective_from,
                    v.authenticity_status,v.temporal_evidence_status,v.source_url
                    FROM legal_provisions p JOIN legal_instrument_versions v ON v.id=p.version_id
@@ -106,6 +108,8 @@ def compare_legal_provisions(prior_provision_id: int, resulting_provision_id: in
         if prior_provision_id not in by_id or resulting_provision_id not in by_id:
             return {"status": "provision_not_found"}
         before, after = by_id[prior_provision_id], by_id[resulting_provision_id]
+        if before["instrument_id"] != after["instrument_id"]:
+            return {"status": "different_legal_instruments", "before": before, "after": after}
         if before["provision_type"] != after["provision_type"]:
             return {"status": "incomparable_provision_types", "before": before, "after": after}
         diff = list(difflib.unified_diff(before["provision_text"].splitlines(),
