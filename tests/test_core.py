@@ -1305,6 +1305,27 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(result.resource,"https://mcp.example/mcp")
         self.assertEqual(set(result.scopes),{"mcp:access","cases:read"})
 
+    def test_mcp_oauth_jwt_verifier_accepts_auth0_permissions_claim(self):
+        import asyncio, json, time
+        from unittest.mock import AsyncMock
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from app.mcp_auth import JWKSJWTTokenVerifier
+        private_key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+        jwk=json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+        jwk.update({"kid":"auth0-key","alg":"RS256","use":"sig"})
+        verifier=JWKSJWTTokenVerifier(issuer="https://tenant.example.auth0.com/",
+            audience="https://mcp.example/mcp",jwks_url="https://tenant.example.auth0.com/.well-known/jwks.json",
+            resource_url="https://mcp.example/mcp",required_scopes=["mcp:access"])
+        verifier._get_jwks=AsyncMock(return_value={"keys":[jwk]})
+        token=jwt.encode({"iss":"https://tenant.example.auth0.com/",
+            "aud":"https://mcp.example/mcp","exp":int(time.time())+600,
+            "sub":"auth0|user-1","client_id":"chatgpt-cimd-client",
+            "permissions":["mcp:access"]},private_key,algorithm="RS256",headers={"kid":"auth0-key"})
+        result=asyncio.run(verifier.verify_token(token))
+        self.assertIsNotNone(result)
+        self.assertEqual(result.scopes,["mcp:access"])
+
     def test_mcp_oauth_jwt_verifier_rejects_wrong_audience_missing_scope_and_expired_token(self):
         import asyncio, json, time
         from unittest.mock import AsyncMock
