@@ -1035,8 +1035,11 @@ class CoreTests(unittest.TestCase):
         from app.case_authorities import link_issue_authority
         link_issue_authority(issue["issue_id"],"decision","analogous","ارتباط اولیه","مبنای بررسی",
                              decision_id=decision)
+        fields={key:"بررسی مستند "+key for key in ("subject_comparison","cause_comparison",
+            "legal_issue_comparison","rule_comparison","issuing_body_comparison","temporal_comparison",
+            "material_distinctions","holding_summary","application_analysis")}
         incomplete=assess_argument_precedent(arg["argument_id"],decision,"supports",
-                                             assessment_status="reviewed",review_basis="بازبینی")
+                                             assessment_status="reviewed",review_basis="بازبینی",**fields)
         self.assertEqual(incomplete["status"],"decision_authenticity_not_verified")
         candidate=assess_argument_precedent(arg["argument_id"],decision,"supports",
                                             subject_comparison="موضوع مشابه")
