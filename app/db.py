@@ -336,6 +336,24 @@ CREATE TABLE IF NOT EXISTS case_argument_reviews (
  CHECK(disposition IN ('upheld','revised','withdrawn','unresolved'))
 );
 CREATE INDEX IF NOT EXISTS idx_case_argument_reviews_argument ON case_argument_reviews(argument_id,id);
+CREATE TABLE IF NOT EXISTS case_analysis_reports (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ case_id INTEGER NOT NULL REFERENCES case_records(id) ON DELETE CASCADE,
+ report_type TEXT NOT NULL DEFAULT 'full_case_strategy',
+ scope TEXT NOT NULL DEFAULT 'case',
+ issue_id INTEGER REFERENCES case_issues(id) ON DELETE SET NULL,
+ analysis_version TEXT NOT NULL,
+ input_fingerprint TEXT NOT NULL,
+ report_payload TEXT NOT NULL,
+ source_coverage TEXT NOT NULL DEFAULT '{}',
+ status TEXT NOT NULL DEFAULT 'draft',
+ review_basis TEXT NOT NULL DEFAULT '',
+ reviewed_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(status IN ('draft','reviewed','final'))
+);
+CREATE INDEX IF NOT EXISTS idx_case_analysis_reports_case
+ ON case_analysis_reports(case_id,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
