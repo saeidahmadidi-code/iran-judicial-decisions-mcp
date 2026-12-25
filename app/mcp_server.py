@@ -8,7 +8,8 @@ from .legal_conflicts import (assess_conflict_candidates, record_conflict_review
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
-    add_case_issue,record_burden_assessment,get_case_dossier,\n    add_issue_element,link_fact_to_element,assess_issue_elements)
+    add_case_issue,record_burden_assessment,get_case_dossier,
+    add_issue_element,link_fact_to_element,assess_issue_elements)
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
