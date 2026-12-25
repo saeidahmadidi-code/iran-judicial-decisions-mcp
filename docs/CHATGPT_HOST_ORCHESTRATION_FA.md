@@ -18,7 +18,7 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 - حذف middleware مبتنی بر کلید ثابت MCP_API_KEY از مسیر MCP HTTP.
 - استفاده از TokenVerifier و AuthSettings داخلی MCP Python SDK.
 - اعتبارسنجی JWT با الگوریتم محدود RS256 و کلید عمومی دریافت‌شده از JWKS.
-- کنترل iss، aud، exp، kid و scopeهای الزامی؛ توکن منقضی، با audience نادرست یا scope ناکافی رد می‌شود.
+- کنترل iss، aud، exp، kid، scopeهای الزامی و اتصال توکن به resource؛ توکن منقضی، با audience نادرست، resource نامنطبق یا scope ناکافی رد می‌شود.
 - کش JWKS، timeout شبکه و عدم دنبال‌کردن redirect.
 - فعال‌سازی Protected Resource Metadata در مسیر استاندارد SDK.
 - حفظ transport محلی stdio بدون نیاز به OAuth.
@@ -36,7 +36,7 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 | MCP_OAUTH_RESOURCE_URL | نشانی عمومی دقیق endpoint، مانند https://host.example/mcp |
 | MCP_OAUTH_REQUIRED_SCOPES | scopeهای لازم با فاصله؛ پیش‌فرض mcp:access |
 
-مقادیر issuer، audience و JWKS باید از مستندات رسمی همان Identity Provider اخذ شوند؛ مقدار نمونه یا حدسی را در محیط عملیاتی وارد نکنید. Audience باید دقیقاً با claim توکن صادرشده مطابقت داشته باشد. Resource URL باید همان URL عمومی باشد که ChatGPT به آن متصل می‌شود.
+مقادیر issuer، audience و JWKS باید از مستندات رسمی همان Identity Provider اخذ شوند؛ مقدار نمونه یا حدسی را در محیط عملیاتی وارد نکنید. Audience باید دقیقاً با claim توکن صادرشده مطابقت داشته باشد. علاوه بر آن، توکن باید مقدار Resource URL را در claim مربوط به aud یا resource منعکس کند؛ در غیر این صورت رد می‌شود. این شرط برای جلوگیری از پذیرش توکنی است که برای سرویس دیگری صادر شده است. Resource URL باید همان URL عمومی باشد که ChatGPT به آن متصل می‌شود.
 
 ## شرایط انتخاب Identity Provider
 
@@ -45,7 +45,7 @@ MCP server اکنون به‌عنوان OAuth 2.1 Resource Server پیکربند
 1. OAuth 2.1 Authorization Code با PKCE (S256).
 2. metadata استاندارد Authorization Server و endpointهای مجاز.
 3. ثبت پویا یا روش ثبت client مورد قبول ChatGPT.
-4. صدور JWT access token با امضای RS256 و انتشار JWKS.
+4. صدور JWT access token با امضای RS256 و انتشار JWKS؛ توکن باید پارامتر resource ارسالی از ChatGPT را در aud یا resource منعکس کند.
 5. امکان تعیین audience و scope اختصاصی برای این MCP.
 
 صرف پشتیبانی از ورود با Google یا صدور ID token کافی نیست؛ باید access token قابل اعتبارسنجی برای audience این resource server صادر شود. ID token را نباید به‌جای access token پذیرفت.
