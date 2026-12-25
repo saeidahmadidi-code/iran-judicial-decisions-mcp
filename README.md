@@ -231,3 +231,11 @@ python -m app.sync --query "ابطال سند مالکیت" --max-items 20
 
 API: `POST /cases/issues/{issue_id}/authorities` و `GET /cases/issues/{issue_id}/authorities`.
 MCP: `link_case_issue_authority_tool` و `list_case_issue_authorities_tool`.
+
+
+## نقشه سوابق قضایی مرتبط با مسئله (C-8)
+
+برای آرای قضایی متصل به هر مسئله، سامانه روابط ثبت‌شده میان آرای لاحق و سابق را در دو جهت گردآوری می‌کند و سیگنال‌های اعمال/تبعیت، تمایز، عدول/نقض، یا صرف ارجاع را جدا می‌سازد. وضعیت احراز و تازگی اثرانگشت هر دو رأی حفظ می‌شود. روابط provisional یا stale به‌عنوان رویه احرازشده عرضه نمی‌شوند و هیچ نتیجه خودکاری درباره نسخ، عدول معتبر، وحدت موضوع یا نتیجه دعوا صادر نمی‌شود.
+
+API: `GET /cases/issues/{issue_id}/precedent-landscape`.
+MCP: `assess_case_issue_precedent_landscape_tool`.
