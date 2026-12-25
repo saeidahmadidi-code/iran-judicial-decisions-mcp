@@ -1096,6 +1096,42 @@ if __name__ == '__main__':
     unittest.main()
 
 
+    def test_integrated_strategy_packet_includes_authorities_precedents_and_invalidates_stale_reports(self):
+        from app.case_dossier import (create_case,add_case_issue,add_case_argument,
+            build_case_strategy_packet,create_case_analysis_report,get_case_analysis_report)
+        from app.case_authorities import link_issue_authority
+        from app.argument_precedents import assess_argument_precedent
+        from app.ingest import parse_decision,save
+        cid=create_case("پرونده بسته یکپارچه").get("case_id")
+        issue=add_case_issue(cid,"مسئله اصلی","آیا رأی سابق قابل اعمال است؟")
+        argument=add_case_argument(issue["issue_id"],"claimant","legal","رأی مؤید موضع خواهان است")
+        decision=save(parse_decision("<html><body><main>متن رأی برای آزمون بسته یکپارچه و تغییر منبع.</main></body></html>",
+                                     "https://ara.jri.ac.ir/Judge/Text/9401"))
+        linked=link_issue_authority(issue["issue_id"],"decision","analogous","ارتباط موضوعی","مبنای بررسی",
+                                    decision_id=decision)
+        self.assertEqual(linked["status"],"issue_authority_linked")
+        compared=assess_argument_precedent(argument["argument_id"],decision,"supports",
+                                           subject_comparison="موضوع مشابه")
+        self.assertEqual(compared["status"],"argument_precedent_assessed")
+        packet=build_case_strategy_packet(cid)
+        self.assertEqual(packet["status"],"found")
+        self.assertEqual(packet["packet_type"],"integrated_case_strategy_context")
+        self.assertEqual(packet["source_coverage"]["issue_authority_link_count"],1)
+        self.assertEqual(packet["source_coverage"]["argument_precedent_assessment_count"],1)
+        self.assertIn(str(issue["issue_id"]),packet["context"]["authorities_by_issue"])
+        self.assertIn(str(issue["issue_id"]),packet["context"]["precedent_landscape_by_issue"])
+        self.assertIn(str(argument["argument_id"]),packet["context"]["precedent_comparisons_by_argument"])
+        payload={key:[] for key in ("facts","issues","governing_rules","evidence","burdens",
+            "arguments","counterarguments","unresolved_issues","strategic_options","risks","missing_evidence")}
+        report=create_case_analysis_report(cid,payload)
+        self.assertEqual(report["status"],"analysis_report_created")
+        changed=save(parse_decision("<html><body><main>متن جدید رأی که اثرانگشت منبع را تغییر می‌دهد.</main></body></html>",
+                                    "https://ara.jri.ac.ir/Judge/Text/9401"))
+        self.assertEqual(changed,decision)
+        current=build_case_strategy_packet(cid)
+        self.assertNotEqual(packet["input_fingerprint"],current["input_fingerprint"])
+        self.assertTrue(get_case_analysis_report(report["report_id"])["report"]["stale"])
+
     def test_case_analysis_context_is_structured_and_does_not_decide_the_case(self):
         from app.case_dossier import (create_case,add_case_fact,add_case_issue,
             build_case_analysis_context)
