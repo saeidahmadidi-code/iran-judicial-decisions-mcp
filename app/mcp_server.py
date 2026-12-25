@@ -349,13 +349,6 @@ def get_stats() -> dict:
     finally:
         c.close()
 
-if __name__ == "__main__":
-    transport = os.getenv("MCP_TRANSPORT", "stdio")
-    if transport == "streamable-http":
-        mcp.run(transport="streamable-http", host=os.getenv("MCP_HOST", "0.0.0.0"), port=int(os.getenv("MCP_PORT", "3001")))
-    else:
-        mcp.run(transport="stdio")
-
 @mcp.tool()
 def build_case_analysis_context_tool(case_id:int)->dict:
     """ساخت زمینه ساختاریافته پرونده بدون استنتاج خودکار حکم یا نتیجه دعوا."""
@@ -387,4 +380,11 @@ def review_case_analysis_report_tool(report_id:int,status:str,review_basis:str)-
 def audit_case_analysis_report_tool(report_id:int)->dict:
     """کنترل کیفیت پیش از اتکا: خلأهای اثباتی، قواعد احرازنشده و ایرادهای باز را علامت‌گذاری می‌کند."""
     return audit_case_analysis_report(report_id)
+
+if __name__ == "__main__":
+    transport = os.getenv("MCP_TRANSPORT", "stdio")
+    if transport == "streamable-http":
+        mcp.run(transport="streamable-http", host=os.getenv("MCP_HOST", "0.0.0.0"), port=int(os.getenv("MCP_PORT", "3001")))
+    else:
+        mcp.run(transport="stdio")
 
