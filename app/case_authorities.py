@@ -11,7 +11,7 @@ def link_issue_authority(issue_id: int, authority_kind: str, relation: str,
                          assessment_status: str = "candidate",
                          provision_id: int | None = None,
                          decision_id: int | None = None,
-                         as_of: str = "") -> dict:
+                         as_of: str = "", review_basis: str = "") -> dict:
     if authority_kind not in {"provision", "decision"}:
         return {"status": "invalid_authority_kind"}
     if relation not in RELATIONS:
@@ -20,6 +20,8 @@ def link_issue_authority(issue_id: int, authority_kind: str, relation: str,
         return {"status": "invalid_assessment_status", "allowed": sorted(STATUSES)}
     if not relevance_basis.strip() or not legal_basis.strip():
         return {"status": "relevance_and_legal_basis_required"}
+    if assessment_status == "reviewed" and not review_basis.strip():
+        return {"status": "review_basis_required"}
     if (authority_kind == "provision" and (not provision_id or decision_id)) or (
         authority_kind == "decision" and (not decision_id or provision_id)
     ):
@@ -101,11 +103,11 @@ def link_issue_authority(issue_id: int, authority_kind: str, relation: str,
         cur = c.execute(
             """INSERT INTO case_issue_authorities
                (issue_id,authority_kind,provision_id,decision_id,relation,relevance_basis,
-                legal_basis,assessment_status,as_of,source_fingerprint,source_status,
+                legal_basis,review_basis,assessment_status,as_of,source_fingerprint,source_status,
                 authority_effect,authority_scope,source_reference)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (issue_id, authority_kind, provision_id, decision_id, relation,
-             relevance_basis.strip(), legal_basis.strip(), assessment_status,
+             relevance_basis.strip(), legal_basis.strip(), review_basis.strip(), assessment_status,
              as_of or None, fingerprint, source_status, authority_effect,
              authority_scope, source_reference)
         )
@@ -156,12 +158,12 @@ def list_issue_authorities(issue_id: int) -> dict:
                 )
             else:
                 version = c.execute(
-                    """SELECT v.text_fingerprint,v.authenticity_status,v.temporal_evidence_status,
+                    """SELECT p.text_fingerprint AS provision_fingerprint,v.text_fingerprint,v.authenticity_status,v.temporal_evidence_status,
                               v.source_verified_at,v.source_url
                        FROM legal_provisions p JOIN legal_instrument_versions v ON v.id=p.version_id
                        WHERE p.id=?""", (item["provision_id"],)
                 ).fetchone()
-                current_fp = (version["text_fingerprint"] if version else "") or ""
+                current_fp = ((version["provision_fingerprint"] or version["text_fingerprint"]) if version else "") or ""
                 item["current_source_status"] = (
                     "verified" if version and version["authenticity_status"] == "verified"
                     and version["temporal_evidence_status"] == "verified"
