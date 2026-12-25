@@ -115,9 +115,12 @@ def list_argument_precedents(argument_id: int) -> dict:
                 and current["decision_fingerprint"]==(item["current_fingerprint"] or "")
                 and current["official_effect_source"]
             )
-            item["effective_status"]="stale" if item["stale"] else item["assessment_status"]
-            if item["assessment_status"]=="reviewed" and not item["authority_review_current"]:
+            if item["stale"]:
+                item["effective_status"]="stale"
+            elif item["assessment_status"]=="reviewed" and not item["authority_review_current"]:
                 item["effective_status"]="re_review_required"
+            else:
+                item["effective_status"]=item["assessment_status"]
             items.append(item)
         return {"status":"found","argument_id":argument_id,"count":len(items),"items":items,
                 "notice":"تغییر متن رأی یا از اعتبار افتادن ارزیابی جاری مرجع، اتکای قبلی را نیازمند بازبینی می‌کند."}
