@@ -1020,6 +1020,67 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(result["candidates"][0]["effective_link_status"],"stale")
 
 
+
+    def test_argument_precedent_requires_issue_link_and_comparability_review(self):
+        from app.case_dossier import create_case,add_case_issue,add_case_argument
+        from app.ingest import parse_decision,save
+        from app.argument_precedents import assess_argument_precedent,list_argument_precedents
+        cid=create_case("پرونده قیاس رأی")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله اصلی","آیا سبب و مبنای دو دعوا یکی است؟")
+        arg=add_case_argument(issue["issue_id"],"claimant","legal","رأی مؤید است")
+        decision=save(parse_decision("<html><body><main>رأی آزمایشی برای بررسی قیاس حقوقی و عناصر آن.</main></body></html>",
+                                     "https://ara.jri.ac.ir/Judge/Text/9301"))
+        missing=assess_argument_precedent(arg["argument_id"],decision,"supports")
+        self.assertEqual(missing["status"],"decision_not_linked_to_argument_issue")
+        from app.case_authorities import link_issue_authority
+        link_issue_authority(issue["issue_id"],"decision","analogous","ارتباط اولیه","مبنای بررسی",
+                             decision_id=decision)
+        incomplete=assess_argument_precedent(arg["argument_id"],decision,"supports",
+                                             assessment_status="reviewed",review_basis="بازبینی")
+        self.assertEqual(incomplete["status"],"decision_authenticity_not_verified")
+        candidate=assess_argument_precedent(arg["argument_id"],decision,"supports",
+                                            subject_comparison="موضوع مشابه")
+        self.assertEqual(candidate["status"],"argument_precedent_assessed")
+        self.assertEqual(list_argument_precedents(arg["argument_id"])["count"],1)
+
+    def test_argument_precedent_review_requires_complete_matrix_and_verified_current_authority(self):
+        from app.case_dossier import create_case,add_case_issue,add_case_argument
+        from app.ingest import parse_decision,save
+        from app.argument_precedents import assess_argument_precedent,list_argument_precedents
+        from app.case_authorities import link_issue_authority
+        from app.decision_authority import record_decision_authority_review
+        cid=create_case("پرونده قیاس احرازشده")[ "case_id" ]
+        issue=add_case_issue(cid,"مسئله","پرسش")
+        arg=add_case_argument(issue["issue_id"],"respondent","legal","رأی قابل تمایز است")
+        decision=save(parse_decision("<html><body><main>متن رأی کافی برای آزمون اصالت و اثر.</main></body></html>",
+                                     "https://ara.jri.ac.ir/Judge/Text/9302"))
+        link_issue_authority(issue["issue_id"],"decision","direct","ارتباط","مبنای حقوقی",decision_id=decision)
+        incomplete=assess_argument_precedent(arg["argument_id"],decision,"distinguishes",
+                                             assessment_status="reviewed",review_basis="مبنا")
+        self.assertEqual(incomplete["status"],"comparability_matrix_incomplete")
+        fields={key:"بررسی مستند "+key for key in ("subject_comparison","cause_comparison",
+            "legal_issue_comparison","rule_comparison","issuing_body_comparison","temporal_comparison",
+            "material_distinctions","holding_summary","application_analysis")}
+        denied=assess_argument_precedent(arg["argument_id"],decision,"distinguishes",
+                                         assessment_status="reviewed",review_basis="مبنا",**fields)
+        self.assertEqual(denied["status"],"decision_authenticity_not_verified")
+        from app.db import connect
+        c=connect()
+        c.execute("UPDATE decisions SET authenticity_status='verified' WHERE id=?",(decision,))
+        c.commit(); c.close()
+        record_decision_authority_review(decision,"ordinary_branch","persuasive","persuasive_only",
+                                         "مبنای اثر","بررسی منبع","verified",
+                                         "https://ara.jri.ac.ir/Judge/Text/9302")
+        approved=assess_argument_precedent(arg["argument_id"],decision,"distinguishes",
+                                           assessment_status="reviewed",review_basis="بازبینی کامل",**fields)
+        self.assertEqual(approved["status"],"argument_precedent_assessed")
+        from app.ingest import parse_decision as parse_again
+        save(parse_again("<html><body><main>متن تازه و متفاوت رأی برای تشخیص کهنگی.</main></body></html>",
+                         "https://ara.jri.ac.ir/Judge/Text/9302"))
+        listed=list_argument_precedents(arg["argument_id"])
+        self.assertEqual(listed["items"][0]["effective_status"],"stale")
+
+
 if __name__ == '__main__':
     unittest.main()
 
