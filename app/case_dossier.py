@@ -602,6 +602,23 @@ def audit_case_analysis_report(report_id:int)->dict:
         for fact in data["facts"]:
             if fact["fact_status"] in {"alleged","inferred","disputed"} and fact["id"] not in links_by_fact:
                 flag("fact_without_linked_evidence","material","واقعه ادعایی/استنباطی/مورد اختلاف فاقد دلیل پیوندخورده است.",fact["id"])
+        for fact_id in {x["fact_id"] for x in data["fact_evidence_links"]}:
+            linked=[x for x in data["fact_evidence_links"] if x["fact_id"]==fact_id]
+            supporters={x["evidence_id"] for x in linked if x["relation"]=="supports"}
+            contradictors={x["evidence_id"] for x in linked if x["relation"]=="contradicts"}
+            for evidence_a in supporters:
+                for evidence_b in contradictors:
+                    a,b=sorted((evidence_a,evidence_b))
+                    matching=[x for x in data["evidence_conflict_reviews"]
+                              if x["fact_id"]==fact_id and x["evidence_a_id"]==a and x["evidence_b_id"]==b]
+                    if not matching:
+                        flag("evidence_conflict_not_reviewed","material","برای تعارض ثبت‌شده میان ادله، بازبینی انسانی وجود ندارد.",fact_id)
+                    elif matching[-1]["outcome"] in {"apparent_conflict","inconclusive"}:
+                        flag("evidence_conflict_unresolved","material","بازبینی، تعارض ادله را حل‌شده اعلام نکرده است.",fact_id)
+        elements_by_issue={x["issue_id"] for x in data["issue_elements"]}
+        for issue in data["issues"]:
+            if issue["id"] not in elements_by_issue:
+                flag("issue_elements_missing","material","برای مسئله حقوقی، ارکان یا اجزای قابل سنجش ثبت نشده است.",issue["id"])
         for issue in data["issues"]:
             if issue["governing_rule_status"]!="verified":
                 severity="blocker" if issue["governing_rule_status"] in {"unresolved","conflicted"} else "material"
@@ -633,9 +650,14 @@ def audit_case_analysis_report(report_id:int)->dict:
             if argument["id"] not in reviewed_arguments:
                 flag("argument_not_reviewed","material","استدلال هنوز بازبینی حمایتی یا خصمانه نشده است.",argument["id"])
         for review in reviews:
-            if review["review_type"]=="adversarial" and review["severity"]=="blocker" and review["disposition"]=="unresolved":
-                flag("unresolved_blocking_challenge","blocker","ایراد مانع در بازبینی خصمانه حل‌نشده باقی مانده است.",review["argument_id"])
+            if review["review_type"]=="adversarial" and review["disposition"]=="unresolved":
+                severity="blocker" if review["severity"]=="blocker" else "material"
+                flag("unresolved_adversarial_challenge",severity,"ایراد بازبینی خصمانه هنوز تعیین تکلیف نشده است.",review["argument_id"])
         payload=json.loads(report["report_payload"])
+        if not payload["strategic_options"]:
+            flag("strategic_options_missing","material","هیچ گزینه راهبردی در گزارش ثبت نشده است.")
+        if not payload["risks"]:
+            flag("risk_analysis_missing","material","تحلیل ریسک در گزارش خالی است.")
         unverified_items=sum(1 for section in ANALYSIS_REPORT_SECTIONS for item in payload[section]
                              if item.get("status") in {"unverified","candidate"})
         if unverified_items:
