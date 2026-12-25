@@ -157,6 +157,28 @@ CREATE TABLE IF NOT EXISTS decision_authority_reviews (
 );
 CREATE INDEX IF NOT EXISTS idx_decision_authority_history
  ON decision_authority_reviews(decision_id,reviewed_at,id);
+CREATE TABLE IF NOT EXISTS decision_relationships (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ citing_decision_id INTEGER NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+ cited_decision_id INTEGER NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+ relationship_type TEXT NOT NULL,
+ assessment_status TEXT NOT NULL DEFAULT 'provisional',
+ source_excerpt TEXT NOT NULL,
+ legal_basis TEXT NOT NULL,
+ review_basis TEXT NOT NULL,
+ citing_fingerprint TEXT NOT NULL,
+ cited_fingerprint TEXT NOT NULL,
+ official_source_url TEXT NOT NULL DEFAULT '',
+ reviewed_at TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(citing_decision_id <> cited_decision_id),
+ CHECK(relationship_type IN ('applied','followed','distinguished','departed_from','overruled','cited_only','unknown')),
+ CHECK(assessment_status IN ('provisional','verified','rejected'))
+);
+CREATE INDEX IF NOT EXISTS idx_decision_relationship_citing
+ ON decision_relationships(citing_decision_id,reviewed_at,id);
+CREATE INDEX IF NOT EXISTS idx_decision_relationship_cited
+ ON decision_relationships(cited_decision_id,reviewed_at,id);
 CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(
  title,decision_number,authority,branch,subject,legal_citations,keywords,full_text,
  content='decisions',content_rowid='id',tokenize='unicode61'
