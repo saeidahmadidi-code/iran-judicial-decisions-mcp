@@ -574,3 +574,79 @@ def review_case_analysis_report(report_id:int, status:str, review_basis:str)->di
                 "notice":"ثبت بازبینی، صرفاً ثبت مسئولیت و مبنای بازبین است؛ سامانه صحت حقوقی گزارش را تضمین نمی‌کند."}
     finally:
         c.close()
+
+
+def audit_case_analysis_report(report_id:int)->dict:
+    """Deterministic preflight audit; flags gaps without deciding merits or legal correctness."""
+    c=connect()
+    try:
+        report=c.execute("SELECT * FROM case_analysis_reports WHERE id=?",(report_id,)).fetchone()
+        if not report:return {"status":"analysis_report_not_found","report_id":report_id}
+        snapshot=_case_analysis_snapshot(c,report["case_id"])
+        if snapshot.get("status")!="found" or snapshot["input_fingerprint"]!=report["input_fingerprint"]:
+            return {"status":"stale_report","report_id":report_id,
+                    "notice":"ورودی پرونده تغییر کرده است؛ ابتدا گزارش را با داده‌های جاری بازتولید کنید."}
+        data=snapshot["context"]
+        findings=[]
+        def flag(code,severity,message,reference=None):
+            item={"code":code,"severity":severity,"message":message}
+            if reference is not None:item["reference"]=reference
+            findings.append(item)
+        if not data["facts"]:
+            flag("case_facts_missing","blocker","هیچ واقعه‌ای در پرونده ثبت نشده است.")
+        if not data["issues"]:
+            flag("legal_issues_missing","blocker","هیچ مسئله حقوقی برای تحلیل ثبت نشده است.")
+        if not data["evidence"]:
+            flag("case_evidence_missing","material","هیچ دلیلی در پرونده ثبت نشده است.")
+        links_by_fact={x["fact_id"] for x in data["fact_evidence_links"]}
+        for fact in data["facts"]:
+            if fact["fact_status"] in {"alleged","inferred","disputed"} and fact["id"] not in links_by_fact:
+                flag("fact_without_linked_evidence","material","واقعه ادعایی/استنباطی/مورد اختلاف فاقد دلیل پیوندخورده است.",fact["id"])
+        for issue in data["issues"]:
+            if issue["governing_rule_status"]!="verified":
+                severity="blocker" if issue["governing_rule_status"] in {"unresolved","conflicted"} else "material"
+                flag("governing_rule_not_verified",severity,"قاعده حاکم برای این مسئله احراز نشده است.",issue["id"])
+            if not issue["legal_basis"].strip():
+                flag("issue_legal_basis_missing","blocker","برای مسئله حقوقی مبنای قانونی ثبت نشده است.",issue["id"])
+        for item in data["evidence"]:
+            if item["authenticity_status"]!="verified":
+                flag("evidence_authenticity_unverified","material","اصالت یکی از ادله احراز نشده یا مورد اختلاف است.",item["id"])
+            if not item["source_reference"].strip():
+                flag("evidence_source_reference_missing","material","ارجاع یا مشخصات منشأ دلیل ثبت نشده است.",item["id"])
+        for burden in data["burden_assessments"]:
+            if burden["assessment_status"]!="reviewed":
+                flag("burden_assessment_not_reviewed","material","ارزیابی بار اثبات هنوز بازبینی نشده است.",burden["id"])
+            if not burden["legal_basis"].strip():
+                flag("burden_legal_basis_missing","blocker","ارزیابی بار اثبات فاقد مبنای قانونی است.",burden["id"])
+        issue_ids={x["id"] for x in data["issues"]}
+        arguments=data["arguments"]
+        reviews=data["argument_reviews"]
+        for issue_id in issue_ids:
+            sides={a["side"] for a in arguments if a["issue_id"]==issue_id}
+            if "claimant" not in sides or "respondent" not in sides:
+                flag("two_sided_argument_gap","material","برای این مسئله استدلال هر دو سوی اصلی دعوا ثبت نشده است.",issue_id)
+        links_by_argument={x["argument_id"] for x in data["argument_links"]}
+        reviewed_arguments={x["argument_id"] for x in reviews}
+        for argument in arguments:
+            if argument["id"] not in links_by_argument:
+                flag("argument_without_case_link","material","استدلال به رکن، واقعه یا دلیل متصل نشده است.",argument["id"])
+            if argument["id"] not in reviewed_arguments:
+                flag("argument_not_reviewed","material","استدلال هنوز بازبینی حمایتی یا خصمانه نشده است.",argument["id"])
+        for review in reviews:
+            if review["review_type"]=="adversarial" and review["severity"]=="blocker" and review["disposition"]=="unresolved":
+                flag("unresolved_blocking_challenge","blocker","ایراد مانع در بازبینی خصمانه حل‌نشده باقی مانده است.",review["argument_id"])
+        payload=json.loads(report["report_payload"])
+        unverified_items=sum(1 for section in ANALYSIS_REPORT_SECTIONS for item in payload[section]
+                             if item.get("status") in {"unverified","candidate"})
+        if unverified_items:
+            flag("report_contains_unverified_propositions","material",
+                 f"{unverified_items} گزاره با وضعیت candidate یا unverified در گزارش وجود دارد.")
+        blocker_count=sum(1 for x in findings if x["severity"]=="blocker")
+        material_count=sum(1 for x in findings if x["severity"]=="material")
+        gate="blocked" if blocker_count else ("human_review_required" if material_count else "ready_for_human_review")
+        return {"status":"audit_completed","report_id":report_id,"gate":gate,
+                "finding_count":len(findings),"blocker_count":blocker_count,
+                "material_count":material_count,"findings":findings,
+                "notice":"این کنترل کیفیت، خلأهای ساختاری و وضعیت‌های ثبت‌شده را علامت‌گذاری می‌کند؛ درباره صحت ادعا، وزن دلیل، تفسیر قانون یا نتیجه دعوا تصمیم نمی‌گیرد و جایگزین بازبینی وکیل/قاضی نیست."}
+    finally:
+        c.close()
