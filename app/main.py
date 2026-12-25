@@ -9,6 +9,7 @@ from .config import API_KEY
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
 from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .case_authorities import link_issue_authority, list_issue_authorities
+from .precedent_landscape import assess_issue_precedent_landscape
 from .case_dossier import (create_case,add_case_fact,add_case_evidence,link_fact_evidence,
     add_case_issue,record_burden_assessment,get_case_dossier,
     add_issue_element,link_fact_to_element,assess_issue_elements,
@@ -479,5 +480,12 @@ def link_case_issue_authority_api(issue_id:int,body:CaseIssueAuthorityIn,_=Depen
 @app.get("/cases/issues/{issue_id}/authorities")
 def get_case_issue_authorities_api(issue_id:int,_=Depends(require_ingest_key)):
  result=list_issue_authorities(issue_id)
+ if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
+ return result
+
+
+@app.get("/cases/issues/{issue_id}/precedent-landscape")
+def get_case_issue_precedent_landscape_api(issue_id:int,_=Depends(require_ingest_key)):
+ result=assess_issue_precedent_landscape(issue_id)
  if result.get("status")=="issue_not_found": raise HTTPException(404,"مسئله حقوقی یافت نشد")
  return result
