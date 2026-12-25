@@ -6,6 +6,7 @@ from .legal_amendments import (record_amendment_event, review_amendment_event,
                                 list_amendment_events, compare_legal_provisions)
 from .legal_conflicts import (assess_conflict_candidates, record_conflict_review, get_conflict_review)
 from .decision_authority import record_decision_authority_review, get_decision_authority_assessment
+from .decision_relationships import record_decision_relationship, list_decision_relationships
 from .legal_instruments import (search_legal_instruments, get_legal_instrument,
                                 get_legal_provision, resolve_applicable_law)
 
@@ -186,6 +187,22 @@ def review_decision_authority_tool(decision_id: int, authority_class: str,
     return record_decision_authority_review(
         decision_id,authority_class,legal_effect,binding_scope,legal_basis,review_basis,
         assessment_status,official_effect_source,effective_from,effective_to)
+
+@mcp.tool()
+def record_decision_relationship_tool(citing_decision_id: int, cited_decision_id: int,
+                                      relationship_type: str, source_excerpt: str,
+                                      legal_basis: str, review_basis: str,
+                                      assessment_status: str = "provisional",
+                                      official_source_url: str = "") -> dict:
+    """ثبت رابطه مستند رأی لاحق با رأی مورد استناد؛ نوع رابطه از متن و بازبینی احراز می‌شود، نه حدس ماشینی."""
+    return record_decision_relationship(
+        citing_decision_id,cited_decision_id,relationship_type,source_excerpt,
+        legal_basis,review_basis,assessment_status,official_source_url)
+
+@mcp.tool()
+def list_decision_relationships_tool(decision_id: int, direction: str = "both") -> dict:
+    """نمایش آرای مورد استناد یا آرای استنادکننده و وضعیت جاری رابطه."""
+    return list_decision_relationships(decision_id,direction)
 
 @mcp.tool()
 def get_decision_authority_assessment_tool(decision_id: int) -> dict:
