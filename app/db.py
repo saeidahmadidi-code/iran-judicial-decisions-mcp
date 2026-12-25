@@ -364,6 +364,7 @@ CREATE TABLE IF NOT EXISTS case_issue_authorities (
  relation TEXT NOT NULL,
  relevance_basis TEXT NOT NULL,
  legal_basis TEXT NOT NULL,
+ review_basis TEXT NOT NULL DEFAULT '',
  assessment_status TEXT NOT NULL DEFAULT 'candidate',
  as_of TEXT,
  source_fingerprint TEXT NOT NULL,
