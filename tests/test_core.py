@@ -1322,7 +1322,7 @@ class CoreTests(unittest.TestCase):
                 messages.append(message)
             await middleware({"type":"http","method":"POST","path":path,"headers":headers},receive,send)
             return messages
-        valid=asyncio.run(invoke("/mcp",[(b"authorization",b"Bearer "+"b"*40)]))
+        valid=asyncio.run(invoke("/mcp",[(b"authorization",b"Bearer "+b"b"*40)]))
         other=asyncio.run(invoke("/health",[]))
         self.assertEqual(valid[0]["status"],204)
         self.assertEqual(other[0]["status"],204)
