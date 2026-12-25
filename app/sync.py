@@ -1,6 +1,6 @@
 """Conservative public-page synchronizer for ara.jri.ac.ir.
-Only follows public Judge/Text/<numeric-id> links found on the site's public index.
-It does not bypass login, CAPTCHA, access controls, or hidden endpoints.
+Only follows HTTPS public Judge/Text/<numeric-id> links.
+Never follows redirects or submits a public form to another host.
 """
 import argparse
 import re
@@ -15,6 +15,33 @@ from .ingest import ingest_url
 
 BASE = "https://ara.jri.ac.ir"
 INDEX = BASE + "/Judge/Index"
+OFFICIAL_HOST = "ara.jri.ac.ir"
+
+
+def is_official_url(url):
+    try:
+        p = urlparse(url)
+        return (
+            p.scheme == "https"
+            and p.hostname == OFFICIAL_HOST
+            and p.port in (None, 443)
+            and p.username is None
+            and p.password is None
+        )
+    except ValueError:
+        return False
+
+
+def request_official(session, method, url, **kwargs):
+    if not is_official_url(url):
+        raise ValueError("درخواست به نشانی خارج از دامنه رسمی مسدود شد.")
+    response = session.request(
+        method, url, timeout=REQUEST_TIMEOUT, allow_redirects=False, **kwargs
+    )
+    if 300 <= response.status_code < 400:
+        raise ValueError("تغییرمسیر منبع دنبال نشد؛ مقصد باید جداگانه بررسی شود.")
+    response.raise_for_status()
+    return response
 
 
 def record_run(status, discovered=0, ingested=0, errors=0, note=""):
@@ -26,17 +53,34 @@ def record_run(status, discovered=0, ingested=0, errors=0, note=""):
     now = datetime.now(timezone.utc).isoformat()
     c.execute("INSERT INTO sync_runs(started_at,finished_at,status,discovered,ingested,errors,note) VALUES(?,?,?,?,?,?,?)",
               (now, now, status, discovered, ingested, errors, note[:1000]))
-    c.commit(); c.close()
+    c.commit()
+    c.close()
 
 
 def public_decision_links(html, current_url):
+    if not is_official_url(current_url):
+        return set()
     soup = BeautifulSoup(html, "html.parser")
     found = set()
     for a in soup.select("a[href]"):
         href = urljoin(current_url, a.get("href", ""))
         p = urlparse(href)
-        if p.netloc == "ara.jri.ac.ir" and re.fullmatch(r"/Judge/(?:Text|PrintText)/\d+", p.path):
+        if (is_official_url(href)
+                and re.fullmatch(r"/Judge/(?:Text|PrintText)/\d+", p.path)):
             found.add(href.split("#", 1)[0])
+    return found
+
+
+def _explicit_index_page_links(html, current_url):
+    soup = BeautifulSoup(html, "html.parser")
+    found = []
+    for a in soup.select("a[href]"):
+        href = urljoin(current_url, a.get("href", ""))
+        p = urlparse(href)
+        if (is_official_url(href)
+                and p.path == "/Judge/Index"
+                and re.search(r"(?:^|&)(?:page|pageindex)=\d+", p.query, re.I)):
+            found.append(href)
     return found
 
 
@@ -47,14 +91,13 @@ def collect_index(session, max_pages=3, query=""):
         url = queue.pop(0)
         if url in seen_pages:
             continue
+        if not is_official_url(url):
+            continue
         seen_pages.add(url)
-        r = session.get(url, timeout=REQUEST_TIMEOUT)
-        r.raise_for_status()
+        r = request_official(session, "GET", url)
         r.encoding = r.apparent_encoding or r.encoding
         decisions.update(public_decision_links(r.text, url))
         soup = BeautifulSoup(r.text, "html.parser")
-        # The site currently exposes a POST search form. Submit only the ordinary
-        # public search form; do not guess undocumented API endpoints.
         if query and url == INDEX:
             form = soup.find("form", id="frmSearch")
             if form:
@@ -70,8 +113,6 @@ def collect_index(session, max_pages=3, query=""):
                                 data[name] = el.get("value", "on")
                             continue
                         value = el.get("value", "")
-                        # ASP.NET-style checkbox helpers often append a hidden
-                        # false value after the checked box; do not overwrite true.
                         if typ == "hidden" and name in data:
                             continue
                         data[name] = value
@@ -83,22 +124,17 @@ def collect_index(session, max_pages=3, query=""):
                 data["Title"] = query
                 data["IsTitleSearch"] = "true"
                 action = urljoin(url, form.get("action") or url)
-                pr = session.post(action, data=data, timeout=REQUEST_TIMEOUT)
-                pr.raise_for_status()
+                if not is_official_url(action):
+                    raise ValueError("فرم جست‌وجو به مقصدی خارج از دامنه رسمی اشاره می‌کند؛ ارسال نشد.")
+                pr = request_official(session, "POST", action, data=data)
                 pr.encoding = pr.apparent_encoding or pr.encoding
                 decisions.update(public_decision_links(pr.text, action))
-                # Follow only explicit numeric page links, if present in returned HTML.
-                for a in BeautifulSoup(pr.text, "html.parser").select("a[href]"):
-                    href = urljoin(action, a.get("href", ""))
-                    if urlparse(href).netloc == "ara.jri.ac.ir" and "/Judge/Index" in urlparse(href).path and ("page=" in href.lower() or "pageindex=" in href.lower()):
-                        if href not in seen_pages:
-                            queue.append(href)
-        # Explicit page links from an index response only; no guessed pagination.
-        for a in soup.select("a[href]"):
-            href = urljoin(url, a.get("href", ""))
-            if urlparse(href).netloc == "ara.jri.ac.ir" and "/Judge/Index" in urlparse(href).path and ("page=" in href.lower() or "pageindex=" in href.lower()):
-                if href not in seen_pages:
-                    queue.append(href)
+                for page_url in _explicit_index_page_links(pr.text, action):
+                    if page_url not in seen_pages:
+                        queue.append(page_url)
+        for page_url in _explicit_index_page_links(r.text, url):
+            if page_url not in seen_pages:
+                queue.append(page_url)
     return sorted(decisions)
 
 
@@ -126,6 +162,7 @@ def sync(max_items=30, delay=1.5, query="", max_pages=3):
     status = "success" if errors == 0 else ("partial" if ingested else "failed")
     record_run(status, len(links), ingested, errors, f"query={query!r}; max_pages={max_pages}; only public index links")
     return {"discovered": len(links), "new_candidates": len(todo), "ingested": ingested, "errors": errors, "status": status}
+
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
