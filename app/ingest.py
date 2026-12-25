@@ -66,7 +66,10 @@ def ingest_url(url):
  parsed=urlparse(url)
  if parsed.scheme != "https" or parsed.hostname not in ALLOWED_SOURCE_HOSTS:
   raise ValueError("فقط نشانی HTTPS عمومی سامانه ara.jri.ac.ir مجاز است.")
- r=requests.get(url,headers={"User-Agent":USER_AGENT},timeout=REQUEST_TIMEOUT); r.raise_for_status()
+ r=requests.get(url,headers={"User-Agent":USER_AGENT},timeout=REQUEST_TIMEOUT,allow_redirects=False)
+ if 300 <= r.status_code < 400:
+  raise ValueError("تغییرمسیر صفحه دنبال نشد؛ نشانی نهایی باید جداگانه از نظر دامنه مجاز بررسی شود.")
+ r.raise_for_status()
  r.encoding=r.apparent_encoding or r.encoding
  rec=parse_decision(r.text,url)
  if len(rec["full_text"])<250: raise ValueError("متن استخراج‌شده کوتاه است؛ صفحه کامل دریافت نشده یا دسترسی محدود است.")
