@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS decisions (
  title TEXT, decision_number TEXT, case_number TEXT, decision_date TEXT,
  authority TEXT, branch TEXT, judge TEXT, subject TEXT, group_name TEXT,
  decision_type TEXT NOT NULL DEFAULT 'unknown', legal_citations TEXT, keywords TEXT,
- full_text TEXT NOT NULL, content_hash TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+ full_text TEXT NOT NULL, content_hash TEXT NOT NULL, source_fingerprint TEXT NOT NULL DEFAULT '',
+ retrieved_at TEXT NOT NULL,
  verification_status TEXT NOT NULL DEFAULT 'unverified',
  authenticity_status TEXT NOT NULL DEFAULT 'unverified',
  legal_status TEXT NOT NULL DEFAULT 'unknown',
@@ -51,6 +52,7 @@ MIGRATIONS = {
  "legal_basis": "TEXT NOT NULL DEFAULT ''",
  "verified_at": "TEXT",
  "reviewed_fingerprint": "TEXT",
+ "source_fingerprint": "TEXT NOT NULL DEFAULT ''",
 }
 
 def connect():
