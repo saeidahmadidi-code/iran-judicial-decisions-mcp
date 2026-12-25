@@ -238,3 +238,77 @@ def assess_issue_elements(issue_id:int)->dict:
                 "elements_with_contradicting_facts":sum(1 for x in elements if x["contradicting_fact_count"]),
                 "notice":"وجود واقعه مؤید یا دلیل ثبت‌شده به معنی اثبات قضایی عنصر نیست؛ وضعیت‌های reviewed فقط بازبینی انسانی ثبت‌شده را بازتاب می‌دهند."}
     finally:c.close()
+
+
+EVIDENCE_CONFLICT_OUTCOMES={"apparent_conflict","reconciled","corroborating","inconclusive","irrelevant"}
+
+def assess_case_evidence_conflicts(case_id:int)->dict:
+    """Find explicitly recorded support/contradiction pairs; never infer credibility or truth."""
+    c=connect()
+    try:
+        case=c.execute("SELECT id FROM case_records WHERE id=?",(case_id,)).fetchone()
+        if not case:return {"status":"case_not_found","case_id":case_id}
+        rows=c.execute("""SELECT f.id AS fact_id,f.statement AS fact_statement,
+            f.fact_status,sa.id AS supporting_evidence_id,sa.description AS supporting_description,
+            sa.source_reference AS supporting_source,sa.authenticity_status AS supporting_authenticity,
+            ca.id AS contradicting_evidence_id,ca.description AS contradicting_description,
+            ca.source_reference AS contradicting_source,ca.authenticity_status AS contradicting_authenticity
+            FROM case_facts f
+            JOIN fact_evidence_links ls ON ls.fact_id=f.id AND ls.relation='supports'
+            JOIN case_evidence sa ON sa.id=ls.evidence_id
+            JOIN fact_evidence_links lc ON lc.fact_id=f.id AND lc.relation='contradicts'
+            JOIN case_evidence ca ON ca.id=lc.evidence_id
+            WHERE f.case_id=? AND sa.id<>ca.id
+            ORDER BY f.id,sa.id,ca.id""",(case_id,)).fetchall()
+        pairs=[]
+        seen=set()
+        for row in rows:
+            item=dict(row)
+            key=(item["fact_id"],min(item["supporting_evidence_id"],item["contradicting_evidence_id"]),
+                 max(item["supporting_evidence_id"],item["contradicting_evidence_id"]))
+            if key in seen:continue
+            seen.add(key)
+            review=c.execute("""SELECT * FROM case_evidence_conflict_reviews
+                WHERE case_id=? AND fact_id=? AND evidence_a_id=? AND evidence_b_id=?
+                ORDER BY id DESC LIMIT 1""",(case_id,*key)).fetchone()
+            item["review"]=dict(review) if review else None
+            item["review_status"]="reviewed" if review else "pending_review"
+            item["warning"]="این تعارض از روابطی استخراج شده که کاربر ثبت کرده است؛ سامانه درباره صدق واقعه، اعتبار ترجیحی دلیل یا نتیجه دعوا داوری نمی‌کند."
+            pairs.append(item)
+        return {"status":"found","case_id":case_id,"conflict_pair_count":len(pairs),
+                "pending_review_count":sum(1 for x in pairs if x["review_status"]=="pending_review"),
+                "pairs":pairs,
+                "notice":"تعارض داده‌ای با تعارض حقوقی یا اثباتیِ حل‌نشده یکسان نیست. ارزیابی باید با توجه به منشأ، اصالت، زمان، دلالت، امکان جمع و سایر قرائن انجام شود."}
+    finally:c.close()
+
+def review_case_evidence_conflict(case_id:int,fact_id:int,evidence_a_id:int,evidence_b_id:int,
+                                  outcome:str,reasoning:str,review_basis:str,
+                                  legal_or_evidentiary_basis:str="")->dict:
+    if outcome not in EVIDENCE_CONFLICT_OUTCOMES:
+        return {"status":"invalid_conflict_review_outcome","allowed":sorted(EVIDENCE_CONFLICT_OUTCOMES)}
+    if not reasoning.strip() or not review_basis.strip():
+        return {"status":"reasoning_and_review_basis_required"}
+    if evidence_a_id==evidence_b_id:return {"status":"same_evidence_not_a_conflict"}
+    a,b=sorted((evidence_a_id,evidence_b_id))
+    c=connect()
+    try:
+        rows=c.execute("""SELECT f.case_id AS fact_case,ea.case_id AS a_case,eb.case_id AS b_case
+            FROM case_facts f JOIN case_evidence ea ON ea.id=?
+            JOIN case_evidence eb ON eb.id=? WHERE f.id=?""",(a,b,fact_id)).fetchone()
+        if not rows:return {"status":"fact_or_evidence_not_found"}
+        if rows["fact_case"]!=case_id or rows["a_case"]!=case_id or rows["b_case"]!=case_id:
+            return {"status":"cross_case_conflict_review_not_allowed"}
+        links=c.execute("""SELECT evidence_id,relation FROM fact_evidence_links
+            WHERE fact_id=? AND evidence_id IN (?,?)""",(fact_id,a,b)).fetchall()
+        relations={x["evidence_id"]:x["relation"] for x in links}
+        if len(relations)!=2 or set(relations.values())!={"supports","contradicts"}:
+            return {"status":"evidence_pair_not_recorded_as_support_and_contradiction"}
+        cur=c.execute("""INSERT INTO case_evidence_conflict_reviews
+            (case_id,fact_id,evidence_a_id,evidence_b_id,outcome,reasoning,
+             legal_or_evidentiary_basis,review_basis)
+            VALUES(?,?,?,?,?,?,?,?)""",
+            (case_id,fact_id,a,b,outcome,reasoning.strip(),legal_or_evidentiary_basis.strip(),review_basis.strip()))
+        c.commit()
+        return {"status":"conflict_review_recorded","review_id":cur.lastrowid,
+                "outcome":outcome,"case_id":case_id,"fact_id":fact_id}
+    finally:c.close()
