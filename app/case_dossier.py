@@ -1,0 +1,162 @@
+"""Structured, evidence-linked case dossier primitives.
+
+This module records assertions and provenance; it does not decide disputed facts
+or determine the governing law automatically.
+"""
+from .db import connect
+from .legal_dates import normalize_legal_date
+
+FACT_STATUSES={"established","admitted","disputed","alleged","inferred","unknown"}
+FACT_SOURCES={"party_assertion","admission","document","testimony","expert_opinion","official_record","court_finding","other"}
+EVIDENCE_STATUSES={"verified","unverified","disputed","rejected"}
+EVIDENCE_RELATIONS={"supports","contradicts","contextual","neutral"}
+RULE_STATUSES={"verified","candidate","conflicted","unresolved"}
+BURDEN_STATUSES={"provisional","reviewed","unresolved"}
+
+def create_case(title:str, jurisdiction:str="", procedural_stage:str="unknown",
+                objective:str="", confidentiality_note:str="")->dict:
+    if not title.strip():
+        return {"status":"case_title_required"}
+    c=connect()
+    try:
+        cur=c.execute("""INSERT INTO case_records
+            (title,jurisdiction,procedural_stage,objective,confidentiality_note)
+            VALUES(?,?,?,?,?)""",
+            (title.strip(),jurisdiction.strip(),procedural_stage.strip() or "unknown",
+             objective.strip(),confidentiality_note.strip()))
+        c.commit()
+        return {"status":"case_created","case_id":cur.lastrowid}
+    finally:c.close()
+
+def add_case_fact(case_id:int,statement:str,fact_status:str="alleged",
+                  source_type:str="party_assertion",event_date:str="",
+                  calendar:str="jalali")->dict:
+    if fact_status not in FACT_STATUSES:return {"status":"invalid_fact_status","allowed":sorted(FACT_STATUSES)}
+    if source_type not in FACT_SOURCES:return {"status":"invalid_source_type","allowed":sorted(FACT_SOURCES)}
+    if not statement.strip():return {"status":"fact_statement_required"}
+    normalized=None; original=""; used_calendar="unknown"
+    if event_date:
+        try:
+            result=normalize_legal_date(event_date,calendar)
+            normalized=result["normalized_gregorian"];original=result["source_date_original"];used_calendar=result["source_calendar"]
+        except (ValueError,RuntimeError) as exc:
+            return {"status":"invalid_event_date","detail":str(exc)}
+    c=connect()
+    try:
+        if not c.execute("SELECT 1 FROM case_records WHERE id=?",(case_id,)).fetchone():
+            return {"status":"case_not_found","case_id":case_id}
+        cur=c.execute("""INSERT INTO case_facts
+            (case_id,statement,fact_status,source_type,event_date,date_original,date_calendar)
+            VALUES(?,?,?,?,?,?,?)""",
+            (case_id,statement.strip(),fact_status,source_type,normalized,original,used_calendar))
+        c.commit()
+        return {"status":"fact_recorded","fact_id":cur.lastrowid,"event_date":normalized,
+                "fact_status":fact_status,"source_type":source_type}
+    finally:c.close()
+
+def add_case_evidence(case_id:int,evidence_type:str,description:str,
+                      source_reference:str="",authenticity_status:str="unverified",
+                      evidentiary_note:str="")->dict:
+    if authenticity_status not in EVIDENCE_STATUSES:
+        return {"status":"invalid_evidence_status","allowed":sorted(EVIDENCE_STATUSES)}
+    if not description.strip():return {"status":"evidence_description_required"}
+    c=connect()
+    try:
+        if not c.execute("SELECT 1 FROM case_records WHERE id=?",(case_id,)).fetchone():
+            return {"status":"case_not_found","case_id":case_id}
+        cur=c.execute("""INSERT INTO case_evidence
+            (case_id,evidence_type,description,source_reference,authenticity_status,evidentiary_note)
+            VALUES(?,?,?,?,?,?)""",
+            (case_id,evidence_type.strip() or "other",description.strip(),source_reference.strip(),
+             authenticity_status,evidentiary_note.strip()))
+        c.commit()
+        return {"status":"evidence_recorded","evidence_id":cur.lastrowid,
+                "authenticity_status":authenticity_status}
+    finally:c.close()
+
+def link_fact_evidence(fact_id:int,evidence_id:int,relation:str,explanation:str="")->dict:
+    if relation not in EVIDENCE_RELATIONS:
+        return {"status":"invalid_evidence_relation","allowed":sorted(EVIDENCE_RELATIONS)}
+    c=connect()
+    try:
+        rows=c.execute("""SELECT f.case_id AS fact_case,e.case_id AS evidence_case
+            FROM case_facts f JOIN case_evidence e ON e.id=? WHERE f.id=?""",
+            (evidence_id,fact_id)).fetchone()
+        if not rows:return {"status":"fact_or_evidence_not_found"}
+        if rows["fact_case"]!=rows["evidence_case"]:return {"status":"cross_case_link_not_allowed"}
+        cur=c.execute("""INSERT OR IGNORE INTO fact_evidence_links
+            (fact_id,evidence_id,relation,explanation) VALUES(?,?,?,?)""",
+            (fact_id,evidence_id,relation,explanation.strip()))
+        c.commit()
+        return {"status":"link_recorded","link_id":cur.lastrowid,
+                "fact_id":fact_id,"evidence_id":evidence_id,"relation":relation}
+    finally:c.close()
+
+def add_case_issue(case_id:int,issue:str,legal_question:str,
+                   governing_rule_status:str="unresolved",legal_basis:str="",
+                   unresolved_points:str="")->dict:
+    if governing_rule_status not in RULE_STATUSES:
+        return {"status":"invalid_governing_rule_status","allowed":sorted(RULE_STATUSES)}
+    if not issue.strip() or not legal_question.strip():return {"status":"issue_and_question_required"}
+    if governing_rule_status=="verified" and not legal_basis.strip():
+        return {"status":"verified_rule_requires_legal_basis"}
+    c=connect()
+    try:
+        if not c.execute("SELECT 1 FROM case_records WHERE id=?",(case_id,)).fetchone():
+            return {"status":"case_not_found","case_id":case_id}
+        cur=c.execute("""INSERT INTO case_issues
+            (case_id,issue,legal_question,governing_rule_status,legal_basis,unresolved_points)
+            VALUES(?,?,?,?,?,?)""",
+            (case_id,issue.strip(),legal_question.strip(),governing_rule_status,
+             legal_basis.strip(),unresolved_points.strip()))
+        c.commit()
+        return {"status":"issue_recorded","issue_id":cur.lastrowid,
+                "governing_rule_status":governing_rule_status}
+    finally:c.close()
+
+def record_burden_assessment(case_id:int,responsible_party:str,burden_description:str,
+                             legal_basis:str,issue_id:int|None=None,evidentiary_gap:str="",
+                             assessment_status:str="provisional",review_basis:str="")->dict:
+    if assessment_status not in BURDEN_STATUSES:
+        return {"status":"invalid_assessment_status","allowed":sorted(BURDEN_STATUSES)}
+    if not responsible_party.strip() or not burden_description.strip() or not legal_basis.strip():
+        return {"status":"party_burden_and_legal_basis_required"}
+    if assessment_status=="reviewed" and not review_basis.strip():
+        return {"status":"review_basis_required"}
+    c=connect()
+    try:
+        if not c.execute("SELECT 1 FROM case_records WHERE id=?",(case_id,)).fetchone():
+            return {"status":"case_not_found","case_id":case_id}
+        if issue_id is not None:
+            issue=c.execute("SELECT case_id FROM case_issues WHERE id=?",(issue_id,)).fetchone()
+            if not issue:return {"status":"issue_not_found","issue_id":issue_id}
+            if issue["case_id"]!=case_id:return {"status":"cross_case_issue_not_allowed"}
+        cur=c.execute("""INSERT INTO case_burden_assessments
+            (case_id,issue_id,responsible_party,burden_description,legal_basis,evidentiary_gap,
+             assessment_status,review_basis) VALUES(?,?,?,?,?,?,?,?)""",
+            (case_id,issue_id,responsible_party.strip(),burden_description.strip(),legal_basis.strip(),
+             evidentiary_gap.strip(),assessment_status,review_basis.strip()))
+        c.commit()
+        return {"status":"burden_assessment_recorded","assessment_id":cur.lastrowid,
+                "assessment_status":assessment_status}
+    finally:c.close()
+
+def get_case_dossier(case_id:int)->dict:
+    c=connect()
+    try:
+        case=c.execute("SELECT * FROM case_records WHERE id=?",(case_id,)).fetchone()
+        if not case:return {"status":"case_not_found","case_id":case_id}
+        facts=[]
+        for row in c.execute("SELECT * FROM case_facts WHERE case_id=? ORDER BY id",(case_id,)).fetchall():
+            fact=dict(row)
+            fact["evidence"]=[dict(x) for x in c.execute("""SELECT e.*,l.relation,l.explanation
+                FROM fact_evidence_links l JOIN case_evidence e ON e.id=l.evidence_id
+                WHERE l.fact_id=? ORDER BY e.id""",(fact["id"],)).fetchall()]
+            facts.append(fact)
+        evidence=[dict(x) for x in c.execute("SELECT * FROM case_evidence WHERE case_id=? ORDER BY id",(case_id,)).fetchall()]
+        issues=[dict(x) for x in c.execute("SELECT * FROM case_issues WHERE case_id=? ORDER BY id",(case_id,)).fetchall()]
+        burdens=[dict(x) for x in c.execute("SELECT * FROM case_burden_assessments WHERE case_id=? ORDER BY id",(case_id,)).fetchall()]
+        return {"status":"found","case":dict(case),"facts":facts,"evidence":evidence,
+                "issues":issues,"burden_assessments":burdens,
+                "notice":"وضعیت‌های alleged و inferred به معنی امر اثبات‌شده نیستند؛ verified بودن منبع دلیل نیز به‌تنهایی دلالت آن بر واقعه را قطعی نمی‌کند."}
+    finally:c.close()
