@@ -576,8 +576,10 @@ class CoreTests(unittest.TestCase):
                                         "https://ara.jri.ac.ir/Judge/Text/896"))
         self.assertEqual(record_decision_relationship(decision_id,decision_id,"applied","نقل","مبنا","بررسی")["status"],
                          "self_reference_not_allowed")
-        self.assertEqual(record_decision_relationship(decision_id,decision_id+1,"applied","","مبنا","بررسی")["status"],
-                         "self_reference_not_allowed")
+        other_id=save(parse_decision("<html><body><main>رأی دوم برای آزمون فقدان گزیده متن.</main></body></html>",
+                                         "https://ara.jri.ac.ir/Judge/Text/897"))
+        self.assertEqual(record_decision_relationship(decision_id,other_id,"applied","","مبنا","بررسی")["status"],
+                         "excerpt_legal_basis_and_review_basis_required")
 
 if __name__ == '__main__':
     unittest.main()
