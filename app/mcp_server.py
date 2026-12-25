@@ -95,8 +95,6 @@ def find_decisions_by_reference(reference_number: str, reference_type: str = "م
         c.close()
 
 @mcp.tool()
-
-@mcp.tool()
 def search_legal_instruments_tool(query: str = "", limit: int = 20) -> dict:
     """جست‌وجوی قوانین ثبت‌شده؛ وجود رکورد به معنی احراز منبع یا اعتبار نیست."""
     return search_legal_instruments(query, limit)
@@ -121,6 +119,7 @@ def resolve_applicable_law_tool(instrument_id: int, as_of: str) -> dict:
     return resolve_applicable_law(instrument_id, as_of)
 
 
+@mcp.tool()
 def get_decision(decision_id: int) -> dict:
     """دریافت متن کامل، منبع، اصالت، اعتبار زمانی و اثر حقوقی یک رأی."""
     c = connect()
