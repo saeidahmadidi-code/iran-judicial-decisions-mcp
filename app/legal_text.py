@@ -27,8 +27,16 @@ def extract_legal_references(text):
         before = source[max(0, match.start()-120):match.start()]
         after = source[match.end():match.end()+160]
         preceding_laws = list(_LAW.finditer(before))
+        previous = preceding_laws[-1] if preceding_laws else None
         following = _LAW.search(after)
-        law = preceding_laws[-1].group(0).strip() if preceding_laws else (following.group(0).strip() if following else "")
+        previous_distance = len(before) - previous.end() if previous else None
+        following_distance = following.start() if following else None
+        if previous and (not following or previous_distance <= following_distance):
+            law = previous.group(0).strip()
+        elif following:
+            law = following.group(0).strip()
+        else:
+            law = ""
         kind = match.group("kind")
         number = re.sub(r"\\s+", "", match.group("number"))
         suffix = match.group("suffix") or ""
